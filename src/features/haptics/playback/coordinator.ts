@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { scalePatternIntensity } from '@/features/haptics/engine/validator';
 import {
   probeDeviceHapticCapabilities,
   stopHardwarePattern,
@@ -139,9 +138,7 @@ export async function playHapticPattern(pattern: HapticPattern): Promise<boolean
     return false;
   }
 
-  const prefs = usePreferencesStore.getState();
-  const scaled = scalePatternIntensity(pattern, prefs.vibrationStrength);
-  return playHapticSegments(pattern.patternId, scaled.segments);
+  return playHapticSegments(pattern.patternId, pattern.segments);
 }
 
 function scheduleSegmentTimeline(

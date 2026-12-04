@@ -16,8 +16,8 @@ const SLIDES = [
   },
   {
     icon: 'hub' as const,
-    title: 'Understand Through Patterns.',
-    body: 'HapticLang maps semantic meaning through a deterministic codebook — the same meaning always produces the same rhythmic pattern.',
+    title: 'Predictable By Design.',
+    body: 'The same alert always creates the same clear vibration rhythm, making every signal easy to recognize over time.',
     badge: '2 of 3',
   },
   {

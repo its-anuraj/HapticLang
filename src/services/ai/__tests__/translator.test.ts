@@ -91,4 +91,29 @@ describe('SupabaseGeminiTranslator Service', () => {
       TranslatorServiceError
     );
   });
+
+  it('handles non-JSON server errors and request aborts cleanly', async () => {
+    globalThis.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => {
+        throw new Error('SyntaxError');
+      },
+    })) as unknown as typeof fetch;
+
+    const translator = new SupabaseGeminiTranslator(mockEnv);
+    await expect(translator.translateMessage('Delivery here')).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+
+    const abortErr = new Error('Aborted');
+    abortErr.name = 'AbortError';
+    globalThis.fetch = jest.fn(async () => {
+      throw abortErr;
+    }) as unknown as typeof fetch;
+
+    await expect(translator.translateMessage('Delivery here')).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
 });

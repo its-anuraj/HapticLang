@@ -34,9 +34,9 @@ const DIFFICULTY_META: Record<
   },
   advanced: {
     label: 'Advanced',
-    title: 'Multi-Field Semantic Decoding',
+    title: 'Full Pattern Decoding',
     summary:
-      'Decode Event Type, Direction, and Urgency independently by touch alone.',
+      'Identify the event, direction, and urgency separately just from how it feels.',
     questionCount: 5,
   },
 };
@@ -47,12 +47,8 @@ export default function LearnScreen() {
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
   const startNewSession = useLearningStore((s) => s.startNewSession);
 
-  const [selectedDiff, setSelectedDiff] = React.useState<LearningDifficulty>(preferredDifficulty);
+  const selectedDiff = preferredDifficulty;
   const { sessions, analytics } = useLearningStats();
-
-  React.useEffect(() => {
-    setSelectedDiff(preferredDifficulty);
-  }, [preferredDifficulty]);
 
   const learnedCount = analytics.masteredPatternIds.length;
   const totalCount = OFFICIAL_PATTERNS.length;
@@ -60,7 +56,6 @@ export default function LearnScreen() {
   const meta = DIFFICULTY_META[selectedDiff];
 
   const handleSelectDifficulty = (diff: LearningDifficulty) => {
-    setSelectedDiff(diff);
     void updatePreferences({ preferredDifficulty: diff });
   };
 

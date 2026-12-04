@@ -143,7 +143,7 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
   } = useTranslatorStore();
 
   const [validationError, setValidationError] = useState<string | null>(null);
-  const lastSubmittedRef = useRef<string>('');
+  const requestSeqRef = useRef<number>(0);
 
   const eventOptions = useMemo(
     () =>
@@ -167,6 +167,7 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
   );
 
   const handleUnderstandMessage = async () => {
+    if (isTranslating) return;
     setValidationError(null);
     clearError();
 
@@ -176,7 +177,7 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
       return;
     }
 
-    lastSubmittedRef.current = parsed.data.message;
+    const requestId = ++requestSeqRef.current;
     setTranslating(true);
 
     try {
@@ -185,13 +186,15 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
         parsed.data.message,
         { authToken: token }
       );
+      if (requestId !== requestSeqRef.current) return;
       setTranslationSuccess(parsed.data.message, interpretation);
     } catch (err) {
+      if (requestId !== requestSeqRef.current) return;
       if (err instanceof TranslatorServiceError) {
         setTranslationError(err.message);
       } else {
         setTranslationError(
-          "We couldn't understand that message. Try again or select the meaning manually."
+          "We couldn't understand that message right now. Try again or pick the meaning below."
         );
       }
     }
@@ -272,11 +275,11 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
 
         {errorMessage ? (
           <ErrorState
-            title="AI Translation Unavailable"
+            title="Couldn't read that message"
             message={errorMessage}
-            retryLabel="Retry Translation"
+            retryLabel="Try Again"
             onRetry={handleUnderstandMessage}
-            secondaryLabel="Select Meaning Manually"
+            secondaryLabel="Choose Meaning Manually"
             onSecondary={() => {
               clearError();
               enableManualSelection();
@@ -291,8 +294,8 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
                 <View className="w-8 h-8 rounded-sm bg-soft-sky items-center justify-center">
                   <MaterialIcons name="hub" size={18} color={Colors.onSoftSky} />
                 </View>
-                <Text className="font-headline text-headline-sm text-on-surface">
-                  Structured Meaning
+                <Text className="font-headline text-headline-sm text-on-surface" numberOfLines={1}>
+                  Message Details
                 </Text>
               </View>
 
@@ -307,14 +310,14 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
                   }`}
                 >
                   {sourceMode === 'manual'
-                    ? 'Manual Selection'
-                    : `AI · ${confidencePercent}%`}
+                    ? 'Manual Choice'
+                    : `Auto · ${confidencePercent}%`}
                 </Text>
               </View>
             </View>
 
             <Text className="font-body text-body-sm text-on-surface-variant">
-              Review or adjust the semantic fields before deterministic Codebook v1.0 encoding.
+              Check or adjust the details below before creating your vibration pattern.
             </Text>
 
             {needsReview ? (
@@ -322,8 +325,8 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
                 tone="warning"
                 message={
                   editableSemantic.eventType === 'unknown'
-                    ? 'This message did not map to a supported event. Choose an Event Type below to encode a vibration.'
-                    : 'Please confirm or adjust these fields — the interpretation had lower certainty.'
+                    ? "We couldn't match a specific pattern. Pick an Event Type below to create your vibration."
+                    : 'Please double-check these details — the message could mean more than one thing.'
                 }
               />
             ) : null}
@@ -371,8 +374,9 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
                 onPress={handleGeneratePattern}
               />
               <SecondaryButton
-                label="Translate Again"
+                label="Check Meaning Again"
                 icon="refresh"
+                disabled={isTranslating}
                 onPress={handleUnderstandMessage}
               />
             </View>

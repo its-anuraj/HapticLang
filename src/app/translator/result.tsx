@@ -34,6 +34,8 @@ export default function HapticResultScreen() {
   const { generatedPattern, messageInput, aiResult } = useTranslatorStore();
   const { loadPattern } = useEditorStore();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedPatternKey, setSavedPatternKey] = useState<string | null>(null);
 
   const status = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
@@ -52,8 +54,8 @@ export default function HapticResultScreen() {
         <View className="px-section pt-lg">
           <EmptyState
             icon="vibration"
-            title="No pattern generated yet"
-            description="Enter a message or pick semantic parameters first to compile a deterministic vibration waveform."
+            title="No pattern created yet"
+            description="Enter a message or choose details first to build a vibration pattern."
             actionLabel="Translate a Message"
             onAction={() => router.replace('/(tabs)/create')}
           />
@@ -74,22 +76,41 @@ export default function HapticResultScreen() {
     await playHapticPattern(generatedPattern);
   };
 
+  const cleanMsg = messageInput.trim() || generatedPattern.description;
+  const currentResultKey = `${generatedPattern.patternId}::${cleanMsg}`;
+  const isSavedInHistory = savedPatternKey === currentResultKey;
+
   const handleSaveHistory = async () => {
-    const cleanMsg = messageInput.trim() || generatedPattern.description;
-    await addHistory.mutateAsync({
-      originalMessage: cleanMsg,
-      eventType: generatedPattern.semantic.eventType,
-      direction: generatedPattern.semantic.direction,
-      urgency: generatedPattern.semantic.urgency,
-      distance: generatedPattern.semantic.distance,
-      confidence: aiResult?.confidence ?? null,
-      patternId: generatedPattern.patternId,
-      codebookVersion: generatedPattern.codebookVersion,
-    });
-    if (generatedPattern.playable) {
-      await toggleFav.mutateAsync(generatedPattern.patternId);
+    if (addHistory.isPending || toggleFav.isPending) return;
+    setSaveError(null);
+
+    try {
+      if (!isSavedInHistory) {
+        await addHistory.mutateAsync({
+          originalMessage: cleanMsg,
+          eventType: generatedPattern.semantic.eventType,
+          direction: generatedPattern.semantic.direction,
+          urgency: generatedPattern.semantic.urgency,
+          distance: generatedPattern.semantic.distance,
+          confidence: aiResult?.confidence ?? null,
+          patternId: generatedPattern.patternId,
+          codebookVersion: generatedPattern.codebookVersion,
+        });
+        setSavedPatternKey(currentResultKey);
+      }
+
+      if (generatedPattern.playable && !isFav) {
+        await toggleFav.mutateAsync(generatedPattern.patternId);
+      }
+
+      setSavedNotice(
+        isSavedInHistory
+          ? `${generatedPattern.name} is already saved in your history.`
+          : `${generatedPattern.name} saved to your history.`
+      );
+    } catch {
+      setSaveError("We couldn't save this pattern right now. Please try again.");
     }
-    setSavedNotice(`${generatedPattern.name} saved to your local history.`);
   };
 
   const handleCustomize = () => {
@@ -119,7 +140,7 @@ export default function HapticResultScreen() {
         title="Your Haptic Pattern"
         showBack
         backLabel="Back to Create Haptic Message"
-        badgeText={generatedPattern.playable ? `v${generatedPattern.codebookVersion}` : 'Unsupported'}
+        badgeText={generatedPattern.playable ? `v${generatedPattern.codebookVersion}` : 'Needs Detail'}
         badgeTone={generatedPattern.playable ? 'mint' : 'warning'}
       />
 
@@ -207,22 +228,24 @@ export default function HapticResultScreen() {
             onReplay={() => playHapticPattern(generatedPattern)}
             onSave={handleSaveHistory}
             onCustomize={handleCustomize}
-            saveLabel="Save"
+            saving={addHistory.isPending || toggleFav.isPending}
+            saveLabel={isSavedInHistory ? 'Saved' : 'Save'}
           />
         ) : (
           <View className="gap-compact">
             <Toast
               tone="warning"
-              message="No vibration was generated because the event meaning is currently set to Unsupported. Edit the semantic fields to pick a supported meaning."
+              message="No vibration was created yet because no specific Event Type was selected. Tap below to pick one."
             />
             <SecondaryButton
-              label="Edit Semantic Meaning"
+              label="Choose Details"
               icon="edit"
               onPress={() => router.back()}
             />
           </View>
         )}
 
+        {saveError ? <Toast message={saveError} tone="error" /> : null}
         {savedNotice ? <Toast message={savedNotice} tone="success" /> : null}
       </View>
     </ScreenContainer>

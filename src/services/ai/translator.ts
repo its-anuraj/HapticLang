@@ -57,7 +57,7 @@ export class SupabaseGeminiTranslator implements SemanticTranslatorProvider {
     if (!isSupabaseConfigured(env)) {
       throw new TranslatorServiceError(
         'NOT_CONFIGURED',
-        'Cloud AI backend is not configured yet. Configure Supabase & Gemini in .env or select the semantic meaning manually below.'
+        'Automatic translation is not available in this build. Choose the meaning manually below.'
       );
     }
 
@@ -87,7 +87,7 @@ export class SupabaseGeminiTranslator implements SemanticTranslatorProvider {
       } catch {
         throw new TranslatorServiceError(
           'INVALID_RESPONSE',
-          'Received an unreadable response from the semantic translator.'
+          "We couldn't read that reply properly. Please try again or pick the meaning below."
         );
       }
 
@@ -95,7 +95,7 @@ export class SupabaseGeminiTranslator implements SemanticTranslatorProvider {
       if (!parsed.success) {
         throw new TranslatorServiceError(
           'INVALID_RESPONSE',
-          'We received an unexpected response format. Please retry or select manually.'
+          "We couldn't match the message cleanly. Please try again or choose manually."
         );
       }
 
@@ -115,7 +115,7 @@ export class SupabaseGeminiTranslator implements SemanticTranslatorProvider {
       if (err instanceof Error && err.name === 'AbortError') {
         throw new TranslatorServiceError(
           'TIMEOUT',
-          'The translation request timed out. Please retry or select the meaning manually.'
+          'The connection is taking too long. Please try again or choose manually.'
         );
       }
       throw new TranslatorServiceError(

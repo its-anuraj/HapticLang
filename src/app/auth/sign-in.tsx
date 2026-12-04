@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { isClerkAPIResponseError } from '@clerk/expo';
 import { useSignIn } from '@clerk/expo/legacy';
 import { useRouter } from 'expo-router';
@@ -106,11 +106,8 @@ export default function SignInScreen() {
           <View className="bg-pure-white border border-border rounded-md p-section gap-compact">
             <Toast
               tone="info"
-              message="Clerk authentication is not configured in .env yet (EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY). You can continue using all core HapticLang features offline in Guest Mode."
+              message="Account sign-in isn't enabled in this version yet. You can continue using all core HapticLang features offline in Guest Mode."
             />
-            <Text className="font-body text-body-sm text-on-surface-variant">
-              Add your Clerk Publishable Key in `.env` and rebuild to enable cloud accounts.
-            </Text>
             <SecondaryButton
               label="Continue as Guest"
               icon="arrow-forward"

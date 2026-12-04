@@ -6,7 +6,7 @@ import {
   ScrollViewProps,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OfflineBanner } from '@/components/feedback/FeedbackStates';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 
@@ -26,6 +26,8 @@ export function ScreenContainer({
   scrollProps,
 }: ScreenContainerProps) {
   const { isOffline } = useNetworkStatus();
+  const insets = useSafeAreaInsets();
+  const resolvedBottomPad = Math.max(bottomInsetPad, insets.bottom + 12);
 
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={['top', 'left', 'right']}>
@@ -37,7 +39,7 @@ export function ScreenContainer({
         {scroll ? (
           <ScrollView
             className="flex-1"
-            contentContainerStyle={{ paddingBottom: bottomInsetPad, flexGrow: 1 }}
+            contentContainerStyle={{ paddingBottom: resolvedBottomPad, flexGrow: 1 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             {...scrollProps}

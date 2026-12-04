@@ -16,6 +16,7 @@ interface PlaybackControlsProps {
   onSave?: () => void;
   onCustomize?: () => void;
   saveLabel?: string;
+  saving?: boolean;
 }
 
 export function PlaybackControls({
@@ -30,6 +31,7 @@ export function PlaybackControls({
   onSave,
   onCustomize,
   saveLabel,
+  saving = false,
 }: PlaybackControlsProps) {
   const toastTone =
     status === 'error'
@@ -67,6 +69,7 @@ export function PlaybackControls({
               label={resolvedSaveLabel}
               icon={isFavorite ? 'bookmark' : 'bookmark-border'}
               compact
+              disabled={saving}
               tone={isFavorite ? 'mint' : 'default'}
               onPress={onSave}
             />

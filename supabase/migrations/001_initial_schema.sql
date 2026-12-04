@@ -7,6 +7,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE OR REPLACE FUNCTION public.set_updated_at()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 BEGIN
   NEW.updated_at = NOW();
@@ -14,16 +15,14 @@ BEGIN
 END;
 $$;
 
--- Helper for Clerk user ID extraction from verified JWT
+-- Helper for Clerk user ID extraction strictly from verified JWT sub claim
 CREATE OR REPLACE FUNCTION public.current_clerk_user_id()
 RETURNS TEXT
 LANGUAGE SQL
 STABLE
+SET search_path = ''
 AS $$
-  SELECT COALESCE(
-    NULLIF(auth.jwt() ->> 'sub', ''),
-    NULLIF(auth.jwt() -> 'user_metadata' ->> 'clerk_user_id', '')
-  );
+  SELECT NULLIF(auth.jwt() ->> 'sub', '');
 $$;
 
 -- Table 1: profiles
@@ -166,64 +165,74 @@ ALTER TABLE public.learning_answers ENABLE ROW LEVEL SECURITY;
 -- profiles policies
 CREATE POLICY "Users read own profile"
   ON public.profiles FOR SELECT
-  USING (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()));
 CREATE POLICY "Users insert own profile"
   ON public.profiles FOR INSERT
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 CREATE POLICY "Users update own profile"
   ON public.profiles FOR UPDATE
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 CREATE POLICY "Users delete own profile"
   ON public.profiles FOR DELETE
-  USING (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- user_preferences policies
 CREATE POLICY "Users manage own preferences"
   ON public.user_preferences FOR ALL
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- translation_history policies
 CREATE POLICY "Users manage own translation history"
   ON public.translation_history FOR ALL
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- custom_patterns policies
 CREATE POLICY "Users manage own custom patterns"
   ON public.custom_patterns FOR ALL
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- favorite_patterns policies
 CREATE POLICY "Users manage own favorites"
   ON public.favorite_patterns FOR ALL
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- learning_sessions policies
 CREATE POLICY "Users manage own learning sessions"
   ON public.learning_sessions FOR ALL
-  USING (clerk_user_id = public.current_clerk_user_id())
-  WITH CHECK (clerk_user_id = public.current_clerk_user_id());
+  TO authenticated
+  USING (clerk_user_id = (SELECT public.current_clerk_user_id()))
+  WITH CHECK (clerk_user_id = (SELECT public.current_clerk_user_id()));
 
 -- learning_answers policies (enforces session ownership too)
 CREATE POLICY "Users manage own learning answers"
   ON public.learning_answers FOR ALL
+  TO authenticated
   USING (
-    clerk_user_id = public.current_clerk_user_id()
+    clerk_user_id = (SELECT public.current_clerk_user_id())
     AND EXISTS (
       SELECT 1 FROM public.learning_sessions s
       WHERE s.id = learning_answers.session_id
-        AND s.clerk_user_id = public.current_clerk_user_id()
+        AND s.clerk_user_id = (SELECT public.current_clerk_user_id())
     )
   )
   WITH CHECK (
-    clerk_user_id = public.current_clerk_user_id()
+    clerk_user_id = (SELECT public.current_clerk_user_id())
     AND EXISTS (
       SELECT 1 FROM public.learning_sessions s
       WHERE s.id = learning_answers.session_id
-        AND s.clerk_user_id = public.current_clerk_user_id()
+        AND s.clerk_user_id = (SELECT public.current_clerk_user_id())
     )
   );

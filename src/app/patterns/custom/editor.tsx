@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppHeader } from '@/components/ui/AppHeader';
@@ -54,6 +54,16 @@ export default function CustomPatternEditorScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimerRef.current) {
+        clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const pulseCount = segments.filter((s) => s.type === 'pulse').length;
   const pauseCount = segments.filter((s) => s.type === 'pause').length;
@@ -78,7 +88,17 @@ export default function CustomPatternEditorScreen() {
     }
   };
 
+  const handleAddSegment = (kind: 'short' | 'long' | 'pause') => {
+    setFormError(null);
+    if (segments.length >= 24) {
+      setFormError('Patterns can hold up to 24 segments.');
+      return;
+    }
+    addSegment(kind);
+  };
+
   const handleSave = async () => {
+    if (saveMutation.isPending) return;
     setFormError(null);
     setToastMsg(null);
     const parsed = CustomPatternFormSchema.safeParse({
@@ -92,25 +112,34 @@ export default function CustomPatternEditorScreen() {
       return;
     }
 
-    const saved = await saveMutation.mutateAsync({
-      id: editingId ?? undefined,
-      name: parsed.data.name,
-      description: parsed.data.description,
-      category: parsed.data.category,
-      segments: parsed.data.segments,
-    });
+    try {
+      const saved = await saveMutation.mutateAsync({
+        id: editingId ?? undefined,
+        name: parsed.data.name,
+        description: parsed.data.description,
+        category: parsed.data.category,
+        segments: parsed.data.segments,
+      });
 
-    setToastMsg(`${saved.name} saved to your custom patterns.`);
-    setTimeout(() => {
-      router.replace(`/patterns/${saved.id}`);
-    }, 350);
+      setToastMsg(`${saved.name} saved to your custom patterns.`);
+      navTimerRef.current = setTimeout(() => {
+        router.replace(`/patterns/${saved.id}`);
+      }, 350);
+    } catch {
+      setFormError("We couldn't save your pattern right now. Please try again.");
+    }
   };
 
   const handleDelete = async () => {
-    if (!editingId) return;
+    if (!editingId || deleteMutation.isPending) return;
     setConfirmDeleteOpen(false);
-    await deleteMutation.mutateAsync(editingId);
-    router.replace('/patterns/custom');
+    setFormError(null);
+    try {
+      await deleteMutation.mutateAsync(editingId);
+      router.replace('/patterns/custom');
+    } catch {
+      setFormError("We couldn't delete this pattern right now. Please try again.");
+    }
   };
 
   const selectedSegment =
@@ -159,8 +188,7 @@ export default function CustomPatternEditorScreen() {
           </View>
 
           <Text className="font-body text-body-sm text-on-surface-variant">
-            Custom patterns are stored separately and never replace official HapticLang codebook
-            signals.
+            Custom patterns stay separate from built-in HapticLang signals.
           </Text>
         </View>
 
@@ -193,13 +221,17 @@ export default function CustomPatternEditorScreen() {
               </Text>
               <Pressable
                 onPress={() => updateSegmentDuration(selectedIndex, -30)}
-                className="min-h-9 px-compact rounded-sm bg-pure-white border border-border justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Shorten segment by 30 milliseconds"
+                className="min-h-11 px-compact rounded-sm bg-pure-white border border-border justify-center"
               >
                 <Text className="font-label-bold text-label-sm text-primary">-30ms</Text>
               </Pressable>
               <Pressable
                 onPress={() => updateSegmentDuration(selectedIndex, 30)}
-                className="min-h-9 px-compact rounded-sm bg-pure-white border border-border justify-center"
+                accessibilityRole="button"
+                accessibilityLabel="Lengthen segment by 30 milliseconds"
+                className="min-h-11 px-compact rounded-sm bg-pure-white border border-border justify-center"
               >
                 <Text className="font-label-bold text-label-sm text-primary">+30ms</Text>
               </Pressable>
@@ -208,19 +240,25 @@ export default function CustomPatternEditorScreen() {
 
           <View className="flex-row gap-sm">
             <Pressable
-              onPress={() => addSegment('short')}
+              onPress={() => handleAddSegment('short')}
+              accessibilityRole="button"
+              accessibilityLabel="Add short pulse"
               className="flex-1 min-h-11 rounded-input bg-pale-mint border border-border items-center justify-center active:bg-soft-mint"
             >
               <Text className="font-label-bold text-label-sm text-on-soft-mint">+ Short</Text>
             </Pressable>
             <Pressable
-              onPress={() => addSegment('long')}
+              onPress={() => handleAddSegment('long')}
+              accessibilityRole="button"
+              accessibilityLabel="Add long pulse"
               className="flex-1 min-h-11 rounded-input bg-pale-mint border border-border items-center justify-center active:bg-soft-mint"
             >
               <Text className="font-label-bold text-label-sm text-on-soft-mint">+ Long</Text>
             </Pressable>
             <Pressable
-              onPress={() => addSegment('pause')}
+              onPress={() => handleAddSegment('pause')}
+              accessibilityRole="button"
+              accessibilityLabel="Add pause"
               className="flex-1 min-h-11 rounded-input bg-pale-mint border border-border items-center justify-center active:bg-soft-mint"
             >
               <Text className="font-label-bold text-label-sm text-on-surface-variant">
@@ -228,7 +266,12 @@ export default function CustomPatternEditorScreen() {
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => removeSegment()}
+              onPress={() => {
+                setFormError(null);
+                removeSegment();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Remove selected or last segment"
               className="flex-1 min-h-11 rounded-input bg-pure-white border border-border items-center justify-center active:bg-soft-sky"
             >
               <Text className="font-label-bold text-label-sm text-on-surface-variant">Remove</Text>
@@ -248,7 +291,7 @@ export default function CustomPatternEditorScreen() {
                     <Pressable
                       key={p}
                       onPress={() => setDurationPreset(p)}
-                      className={`flex-1 min-h-10 rounded-sm border items-center justify-center ${
+                      className={`flex-1 min-h-11 rounded-sm border items-center justify-center ${
                         active
                           ? 'bg-soft-mint border-primary'
                           : 'bg-pure-white border-border'
@@ -278,7 +321,7 @@ export default function CustomPatternEditorScreen() {
                     <Pressable
                       key={cnt}
                       onPress={() => setRepeatCount(cnt)}
-                      className={`flex-1 min-h-10 rounded-sm border items-center justify-center ${
+                      className={`flex-1 min-h-11 rounded-sm border items-center justify-center ${
                         active
                           ? 'bg-soft-mint border-primary'
                           : 'bg-pure-white border-border'
@@ -323,9 +366,10 @@ export default function CustomPatternEditorScreen() {
 
         {editingId ? (
           <SecondaryButton
-            label="Delete Custom Pattern"
+            label={deleteMutation.isPending ? 'Removing Pattern...' : 'Delete Custom Pattern'}
             icon="delete-outline"
             tone="danger"
+            disabled={deleteMutation.isPending}
             onPress={() => setConfirmDeleteOpen(true)}
           />
         ) : null}

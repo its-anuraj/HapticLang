@@ -3,7 +3,10 @@ import * as Crypto from 'expo-crypto';
 export function generateUuid(): string {
   try {
     if (typeof Crypto.randomUUID === 'function') {
-      return Crypto.randomUUID();
+      const value = Crypto.randomUUID();
+      if (typeof value === 'string' && value.length > 0) {
+        return value;
+      }
     }
   } catch {
     // Fallback below

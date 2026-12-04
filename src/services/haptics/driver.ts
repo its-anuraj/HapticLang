@@ -111,7 +111,7 @@ export function probeDeviceHapticCapabilities(): DeviceHapticCapabilities {
   };
 }
 
-let iosPlaybackCancelled = false;
+let iosPlaybackRunId = 0;
 
 export async function triggerHardwarePattern(segments: HapticSegment[]): Promise<{
   started: boolean;
@@ -133,8 +133,8 @@ export async function triggerHardwarePattern(segments: HapticSegment[]): Promise
   }
 
   if (Platform.OS === 'ios') {
-    iosPlaybackCancelled = false;
-    void playIosFallback(segments);
+    const runId = ++iosPlaybackRunId;
+    void playIosFallback(segments, runId);
     return { started: true };
   }
 
@@ -177,7 +177,7 @@ export async function triggerHardwarePattern(segments: HapticSegment[]): Promise
 }
 
 export function stopHardwarePattern(): void {
-  iosPlaybackCancelled = true;
+  iosPlaybackRunId += 1;
   if (Platform.OS === 'web') {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(0);
@@ -196,9 +196,9 @@ export function stopHardwarePattern(): void {
   Vibration.cancel();
 }
 
-async function playIosFallback(segments: HapticSegment[]): Promise<void> {
+async function playIosFallback(segments: HapticSegment[], runId: number): Promise<void> {
   for (const seg of segments) {
-    if (iosPlaybackCancelled) break;
+    if (runId !== iosPlaybackRunId) break;
     if (seg.type === 'pulse') {
       const style =
         seg.durationMs >= 280
@@ -213,5 +213,6 @@ async function playIosFallback(segments: HapticSegment[]): Promise<void> {
       }
     }
     await new Promise((resolve) => setTimeout(resolve, seg.durationMs));
+    if (runId !== iosPlaybackRunId) break;
   }
 }

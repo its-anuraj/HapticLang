@@ -69,6 +69,7 @@ export async function synchronizeLocalWithCloud(options: {
     const allHistory = await historyRepository.list(200);
     const pendingHistory = allHistory.filter((h) => h.syncStatus === 'pending');
     const tombstones = await tombstoneRepository.list();
+    const syncedTombstoneIds = tombstones.map((t) => t.id);
 
     const deletedCustomPatternIds = tombstones
       .filter((t) => t.entityType === 'custom_pattern')
@@ -120,22 +121,31 @@ export async function synchronizeLocalWithCloud(options: {
       }),
     });
 
-    const syncJson = await syncRes.json();
+    let syncJson: unknown;
+    try {
+      syncJson = await syncRes.json();
+    } catch {
+      return {
+        status: 'error',
+        message: "We couldn't update your account right now. Your saved items are still safe on this device.",
+      };
+    }
+
     const parsedSync = SyncApiResponseSchema.safeParse(syncJson);
-    if (!parsedSync.success || !parsedSync.data.success) {
+    if (!syncRes.ok || !parsedSync.success || !parsedSync.data.success) {
       return {
         status: 'error',
         message:
           parsedSync.success && !parsedSync.data.success
             ? parsedSync.data.error.message
-            : 'Cloud synchronization failed.',
+            : "We couldn't update your account right now. Please try again.",
       };
     }
 
     await customPatternsRepository.markSynced(pendingPatterns.map((p) => p.id));
     await favoritesRepository.markSynced(pendingFavorites.map((f) => f.patternId));
     await historyRepository.markSynced(pendingHistory.map((h) => h.id));
-    await tombstoneRepository.clearAll();
+    await tombstoneRepository.removeByIds(syncedTombstoneIds);
 
     // Sync pending learning sessions via save-learning-session
     const sessions = await learningRepository.listSessions(30);
@@ -170,7 +180,13 @@ export async function synchronizeLocalWithCloud(options: {
         }),
       });
 
-      const sessJson = await sessRes.json();
+      if (!sessRes.ok) continue;
+      let sessJson: unknown;
+      try {
+        sessJson = await sessRes.json();
+      } catch {
+        continue;
+      }
       const parsedSess = SaveLearningSessionApiResponseSchema.safeParse(sessJson);
       if (parsedSess.success && parsedSess.data.success) {
         await learningRepository.markSessionSynced(session.id);
@@ -178,16 +194,32 @@ export async function synchronizeLocalWithCloud(options: {
       }
     }
 
-    // Pull down remote patterns/favorites/history via RLS-protected Supabase client
+    // Pull down remote patterns/favorites via RLS-protected Supabase client, skipping local tombstones or pending local edits
     const supabase = createClerkSupabaseClient(options.getToken);
     if (supabase) {
-      const [{ data: remotePatterns }, { data: remoteFavs }] = await Promise.all([
-        supabase.from('custom_patterns').select('*').order('updated_at', { ascending: false }),
-        supabase.from('favorite_patterns').select('*'),
-      ]);
+      const [remotePatternsRes, remoteFavsRes, remainingTombstones, stillPendingCustom] =
+        await Promise.all([
+          supabase.from('custom_patterns').select('*').order('updated_at', { ascending: false }),
+          supabase.from('favorite_patterns').select('*'),
+          tombstoneRepository.list(),
+          customPatternsRepository.listPending(),
+        ]);
 
-      if (remotePatterns) {
-        const validRemote = remotePatterns
+      const blockedPatternIds = new Set([
+        ...remainingTombstones
+          .filter((t) => t.entityType === 'custom_pattern')
+          .map((t) => t.entityId),
+        ...stillPendingCustom.map((p) => p.id),
+      ]);
+      const blockedFavoriteIds = new Set(
+        remainingTombstones
+          .filter((t) => t.entityType === 'favorite')
+          .map((t) => t.entityId)
+      );
+
+      if (!remotePatternsRes.error && remotePatternsRes.data) {
+        const validRemote = remotePatternsRes.data
+          .filter((row) => !blockedPatternIds.has(String(row.id)))
           .map((row) => {
             const segCheck = PatternSegmentsSchema.safeParse(row.segments);
             if (!segCheck.success) return null;
@@ -206,19 +238,21 @@ export async function synchronizeLocalWithCloud(options: {
         await customPatternsRepository.upsertSynced(validRemote);
       }
 
-      if (remoteFavs) {
+      if (!remoteFavsRes.error && remoteFavsRes.data) {
         await favoritesRepository.upsertSynced(
-          remoteFavs.map((f) => ({
-            patternId: String(f.pattern_id),
-            createdAt: String(f.created_at),
-          }))
+          remoteFavsRes.data
+            .filter((f) => !blockedFavoriteIds.has(String(f.pattern_id)))
+            .map((f) => ({
+              patternId: String(f.pattern_id),
+              createdAt: String(f.created_at),
+            }))
         );
       }
     }
 
     return {
       status: 'synced',
-      message: 'All local changes are backed up to your account.',
+      message: 'All saved items are backed up to your account.',
       syncedCounts: {
         ...parsedSync.data.data.syncedCounts,
         learningSessions: syncedSessions,
@@ -228,7 +262,7 @@ export async function synchronizeLocalWithCloud(options: {
   } catch {
     return {
       status: 'error',
-      message: 'Could not complete cloud sync right now. Your local records are safe.',
+      message: "We couldn't back up your changes right now. Your saved items remain safe on this device.",
     };
   }
 }
@@ -239,11 +273,11 @@ export async function deleteAllCloudUserData(
 ): Promise<{ success: boolean; message: string }> {
   const supabase = createClerkSupabaseClient(getToken);
   if (!supabase) {
-    return { success: false, message: 'Cloud database is not configured.' };
+    return { success: false, message: 'Cloud backup is unavailable in this version.' };
   }
 
   try {
-    await Promise.all([
+    const results = await Promise.all([
       supabase.from('learning_answers').delete().eq('clerk_user_id', clerkUserId),
       supabase.from('learning_sessions').delete().eq('clerk_user_id', clerkUserId),
       supabase.from('translation_history').delete().eq('clerk_user_id', clerkUserId),
@@ -252,8 +286,20 @@ export async function deleteAllCloudUserData(
       supabase.from('user_preferences').delete().eq('clerk_user_id', clerkUserId),
       supabase.from('profiles').delete().eq('clerk_user_id', clerkUserId),
     ]);
+
+    const firstError = results.find((r) => Boolean(r.error))?.error;
+    if (firstError) {
+      return {
+        success: false,
+        message: "We couldn't remove all cloud records right now. Please check your connection and try again.",
+      };
+    }
+
     return { success: true, message: 'Cloud records deleted.' };
   } catch {
-    return { success: false, message: 'Failed to delete some cloud records. Try again online.' };
+    return {
+      success: false,
+      message: "We couldn't remove all cloud records right now. Please try again when connected.",
+    };
   }
 }

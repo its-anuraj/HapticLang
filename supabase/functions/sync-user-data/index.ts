@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { z } from 'npm:zod@3.24.2';
 import { verifyClerkTokenFromRequest } from '../_shared/auth.ts';
 import { corsHeaders, jsonError, jsonSuccess } from '../_shared/http.ts';
+import { findForeignOwnedIds } from '../_shared/ownership.ts';
 
 const SegmentSchema = z.object({
   type: z.enum(['pulse', 'pause']),
@@ -116,7 +117,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     if (data.profile) {
-      await admin.from('profiles').upsert(
+      const { error: profileErr } = await admin.from('profiles').upsert(
         {
           clerk_user_id: userId,
           display_name: data.profile.displayName ?? null,
@@ -125,6 +126,7 @@ Deno.serve(async (req: Request) => {
         },
         { onConflict: 'clerk_user_id' }
       );
+      if (profileErr) throw profileErr;
     }
 
     let prefCount = 0;
@@ -146,14 +148,25 @@ Deno.serve(async (req: Request) => {
     }
 
     if (data.deletedCustomPatternIds.length > 0) {
-      await admin
+      const { error: delCustomErr } = await admin
         .from('custom_patterns')
         .delete()
         .eq('clerk_user_id', userId)
         .in('id', data.deletedCustomPatternIds);
+      if (delCustomErr) throw delCustomErr;
     }
 
     if (data.customPatterns.length > 0) {
+      const foreignPatternIds = await findForeignOwnedIds(
+        admin,
+        'custom_patterns',
+        data.customPatterns.map((p) => p.id),
+        userId
+      );
+      if (foreignPatternIds.length > 0) {
+        return jsonError('FORBIDDEN', 'You do not have permission to modify one or more patterns.', 403);
+      }
+
       const rows = data.customPatterns.map((p) => ({
         id: p.id,
         clerk_user_id: userId,
@@ -170,11 +183,12 @@ Deno.serve(async (req: Request) => {
     }
 
     if (data.deletedFavoritePatternIds.length > 0) {
-      await admin
+      const { error: delFavErr } = await admin
         .from('favorite_patterns')
         .delete()
         .eq('clerk_user_id', userId)
         .in('pattern_id', data.deletedFavoritePatternIds);
+      if (delFavErr) throw delFavErr;
     }
 
     if (data.favorites.length > 0) {
@@ -190,14 +204,25 @@ Deno.serve(async (req: Request) => {
     }
 
     if (data.deletedHistoryIds.length > 0) {
-      await admin
+      const { error: delHistErr } = await admin
         .from('translation_history')
         .delete()
         .eq('clerk_user_id', userId)
         .in('id', data.deletedHistoryIds);
+      if (delHistErr) throw delHistErr;
     }
 
     if (data.history.length > 0) {
+      const foreignHistoryIds = await findForeignOwnedIds(
+        admin,
+        'translation_history',
+        data.history.map((h) => h.id),
+        userId
+      );
+      if (foreignHistoryIds.length > 0) {
+        return jsonError('FORBIDDEN', 'You do not have permission to modify one or more history records.', 403);
+      }
+
       const histRows = data.history.map((h) => ({
         id: h.id,
         clerk_user_id: userId,

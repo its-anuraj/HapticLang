@@ -262,6 +262,10 @@ export const customPatternsRepository = {
         now,
       ]
     );
+    await db.runAsync(
+      `DELETE FROM sync_tombstones WHERE entity_type = 'custom_pattern' AND entity_id = ?`,
+      [id]
+    );
 
     return {
       id,
@@ -413,6 +417,10 @@ export const favoritesRepository = {
     await db.runAsync(
       `INSERT INTO local_favorites (pattern_id, created_at, sync_status) VALUES (?, ?, 'pending')`,
       [patternId, new Date().toISOString()]
+    );
+    await db.runAsync(
+      `DELETE FROM sync_tombstones WHERE entity_type = 'favorite' AND entity_id = ?`,
+      [patternId]
     );
     return true;
   },
@@ -580,6 +588,13 @@ export const tombstoneRepository = {
       entityId: r.entity_id,
       createdAt: r.created_at,
     }));
+  },
+
+  async removeByIds(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const db = await getDatabase();
+    const placeholders = ids.map(() => '?').join(',');
+    await db.runAsync(`DELETE FROM sync_tombstones WHERE id IN (${placeholders})`, ids);
   },
 
   async clearAll(): Promise<void> {

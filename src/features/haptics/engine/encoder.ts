@@ -16,7 +16,6 @@ import {
   NAVIGATION_DIRECTION_MOTIFS,
   SLOT_PAUSES,
   toLabeledSegments,
-  URGENCY_LABELS,
   URGENCY_MOTIFS,
 } from '@/features/haptics/codebook/v1';
 import {

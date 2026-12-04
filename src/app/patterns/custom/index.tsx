@@ -1,16 +1,14 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { FlatList, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { EmptyState } from '@/components/feedback/FeedbackStates';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { IconButton, PrimaryButton } from '@/components/ui/Buttons';
-import { ConfirmationModal } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { PatternCard } from '@/features/haptics/components/PatternCard';
 import { playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
 import {
   useCustomPatterns,
-  useDeleteCustomPatternMutation,
   useFavoritePatternIds,
   useToggleFavoriteMutation,
 } from '@/hooks/useDataQueries';
@@ -24,12 +22,10 @@ export default function CustomPatternsListScreen() {
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
   const toggleFav = useToggleFavoriteMutation();
-  const deleteMutation = useDeleteCustomPatternMutation();
   const loadPattern = useEditorStore((s) => s.loadPattern);
 
   const playbackStatus = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const handleNew = () => {
     loadPattern(null);
@@ -90,20 +86,6 @@ export default function CustomPatternsListScreen() {
         />
       </View>
 
-      <ConfirmationModal
-        visible={pendingDeleteId !== null}
-        title="Delete Custom Pattern?"
-        message="This custom pattern will be removed permanently."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={async () => {
-          if (pendingDeleteId) {
-            await deleteMutation.mutateAsync(pendingDeleteId);
-          }
-          setPendingDeleteId(null);
-        }}
-        onCancel={() => setPendingDeleteId(null)}
-      />
     </ScreenContainer>
   );
 }

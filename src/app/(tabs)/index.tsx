@@ -27,7 +27,7 @@ export default function HomeScreen() {
   usePlaybackLifecycle();
   const router = useRouter();
   const { isConnected } = useNetworkStatus();
-  const { setMessageInput } = useTranslatorStore();
+  const startDraftFromHome = useTranslatorStore((s) => s.startDraftFromHome);
   const [draft, setDraft] = useState('');
   const [sampleIdx, setSampleIdx] = useState(0);
 
@@ -51,7 +51,7 @@ export default function HomeScreen() {
   };
 
   const handleTranslateNavigate = () => {
-    setMessageInput(draft.trim() || EXAMPLE_MESSAGES[0]);
+    startDraftFromHome(draft.trim() || EXAMPLE_MESSAGES[0]);
     router.push('/(tabs)/create');
   };
 

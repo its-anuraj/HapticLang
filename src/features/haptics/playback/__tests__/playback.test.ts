@@ -1,9 +1,11 @@
+import * as Haptics from 'expo-haptics';
 import { Platform, Vibration } from 'react-native';
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import {
   playHapticPattern,
   stopPlayback,
 } from '@/features/haptics/playback/coordinator';
+import * as driver from '@/services/haptics/driver';
 import { segmentsToAlternatingPattern } from '@/services/haptics/driver';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
@@ -110,5 +112,49 @@ describe('Haptic Playback & Driver Behavior', () => {
     expect(started).toBe(false);
     expect(vibrateSpy).not.toHaveBeenCalled();
     expect(usePlaybackStore.getState().status).toBe('unsupported');
+  });
+
+  it('scales vibration intensity once rather than compounding preferences twice', async () => {
+    usePreferencesStore.setState({ vibrationEnabled: true, vibrationStrength: 0.5 });
+    const triggerSpy = jest
+      .spyOn(driver, 'triggerHardwarePattern')
+      .mockResolvedValue({ started: true });
+
+    const pattern = encodeSemanticMeaning({
+      eventType: 'task_complete',
+      direction: 'none',
+      urgency: 'normal',
+      distance: 'unknown',
+    });
+    const baseAmp = pattern.segments[0].amplitude; // 190
+
+    await playHapticPattern(pattern);
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+    const passedSegments = triggerSpy.mock.calls[0][0];
+    expect(passedSegments[0].amplitude).toBe(Math.round(baseAmp * 0.5));
+    triggerSpy.mockRestore();
+  });
+
+  it('does not overlap iOS haptic playback after stopHardwarePattern is called', async () => {
+    jest.useFakeTimers();
+    Platform.OS = 'ios';
+    const impactSpy = jest.spyOn(Haptics, 'impactAsync').mockResolvedValue(undefined);
+
+    void driver.triggerHardwarePattern([
+      { type: 'pulse', durationMs: 120, amplitude: 200 },
+      { type: 'pause', durationMs: 120, amplitude: 0 },
+      { type: 'pulse', durationMs: 120, amplitude: 200 },
+    ]);
+    await Promise.resolve();
+    expect(impactSpy).toHaveBeenCalledTimes(1);
+
+    // Rapid second start cancels the previous async iOS loop
+    void driver.triggerHardwarePattern([{ type: 'pulse', durationMs: 120, amplitude: 200 }]);
+    await jest.advanceTimersByTimeAsync(300);
+
+    // Only 1 pulse from run 1 + 1 pulse from run 2 (run 1's second pulse never fires)
+    expect(impactSpy).toHaveBeenCalledTimes(2);
+    driver.stopHardwarePattern();
+    jest.useRealTimers();
   });
 });

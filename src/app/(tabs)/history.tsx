@@ -43,7 +43,8 @@ export default function HistoryScreen() {
       ? history.filter(
           (h) =>
             h.originalMessage.toLowerCase().includes(q) ||
-            h.eventType.toLowerCase().includes(q)
+            h.eventType.toLowerCase().includes(q) ||
+            EVENT_METADATA[h.eventType].label.toLowerCase().includes(q)
         )
       : history;
 
@@ -130,7 +131,7 @@ export default function HistoryScreen() {
         </View>
 
         {isLoading ? (
-          <LoadingState message="Loading local history..." />
+          <LoadingState message="Loading saved history..." />
         ) : (
           <SectionList
             sections={sections}
@@ -169,6 +170,7 @@ export default function HistoryScreen() {
                     <IconButton
                       icon="delete-outline"
                       size={18}
+                      disabled={deleteItem.isPending && deleteItem.variables === item.id}
                       accessibilityLabel="Delete history item"
                       onPress={() => deleteItem.mutate(item.id)}
                     />

@@ -12,7 +12,7 @@ export function OfflineBanner() {
     >
       <MaterialIcons name="cloud-off" size={18} color={Colors.onSoftSky} />
       <Text className="font-body text-body-sm text-on-soft-sky flex-1">
-        You're offline. Your saved patterns are still available.
+        You&apos;re offline. Your saved patterns are still available.
       </Text>
     </View>
   );

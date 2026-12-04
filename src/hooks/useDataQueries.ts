@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   customPatternsRepository,
@@ -51,19 +52,26 @@ export function useLearningStats() {
     queryFn: () => learningRepository.listAnswers(),
   });
 
-  const analytics = computeOverallAnalytics(
-    sessionsQuery.data ?? [],
-    answersQuery.data ?? []
+  const sessions = sessionsQuery.data;
+  const answers = answersQuery.data;
+
+  const analytics = useMemo(
+    () => computeOverallAnalytics(sessions ?? [], answers ?? []),
+    [sessions, answers]
   );
 
+  const refetchSessions = sessionsQuery.refetch;
+  const refetchAnswers = answersQuery.refetch;
+  const refetch = useCallback(async () => {
+    await Promise.all([refetchSessions(), refetchAnswers()]);
+  }, [refetchSessions, refetchAnswers]);
+
   return {
-    sessions: sessionsQuery.data ?? [],
-    answers: answersQuery.data ?? [],
+    sessions: sessions ?? [],
+    answers: answers ?? [],
     analytics,
     isLoading: sessionsQuery.isLoading || answersQuery.isLoading,
-    refetch: async () => {
-      await Promise.all([sessionsQuery.refetch(), answersQuery.refetch()]);
-    },
+    refetch,
   };
 }
 

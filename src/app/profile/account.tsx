@@ -37,12 +37,33 @@ export default function AccountManagementScreen() {
     );
   }
 
+  const handleSignOut = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await signOut();
+      router.replace('/profile');
+    } catch {
+      setNotice("We couldn't sign you out right now. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
+    if (busy) return;
     setConfirmDeleteOpen(false);
     setBusy(true);
     setNotice(null);
 
-    await deleteAllCloudUserData(getToken, userId);
+    const cloudResult = await deleteAllCloudUserData(getToken, userId);
+    if (!cloudResult.success) {
+      setBusy(false);
+      setNotice(cloudResult.message);
+      return;
+    }
+
     const clerkResult = await deleteAccount();
     if (!clerkResult.ok) {
       setBusy(false);
@@ -58,12 +79,12 @@ export default function AccountManagementScreen() {
 
   return (
     <ScreenContainer>
-      <AppHeader title="Account Management" showBack />
+      <AppHeader title="Account" showBack />
 
       <View className="px-section gap-section">
         <View className="bg-pure-white border border-border rounded-md p-section gap-compact">
           <Text className="font-headline text-headline-sm text-on-surface">
-            Signed-In Identity
+            Your Profile Details
           </Text>
           <Text className="font-body text-body-md text-on-surface">
             Name: {displayName || 'Not set'}
@@ -71,15 +92,15 @@ export default function AccountManagementScreen() {
           <Text className="font-body text-body-md text-on-surface-variant">
             Email: {email || 'Not set'}
           </Text>
-          <Text className="font-label text-label-xs text-muted-text">Clerk ID: {userId}</Text>
+          <Text className="font-label text-label-xs text-muted-text">Account ID: {userId}</Text>
         </View>
 
         {notice ? <Toast message={notice} tone="error" /> : null}
 
         <View className="gap-sm">
-          <SecondaryButton label="Sign Out" icon="logout" onPress={() => signOut()} />
+          <SecondaryButton label="Sign Out" icon="logout" disabled={busy} onPress={handleSignOut} />
           <PrimaryButton
-            label={busy ? 'Deleting Account...' : 'Delete Account & Data'}
+            label={busy ? 'Removing Account...' : 'Delete Account & Data'}
             icon="delete-forever"
             variant="danger"
             loading={busy}

@@ -25,7 +25,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { isConnected } = useNetworkStatus();
-  const { isConfigured, isSignedIn, displayName, email, getToken, signOut } = useAppAuth();
+  const { isSignedIn, displayName, email, getToken, signOut } = useAppAuth();
 
   const { data: history = [] } = useTranslationHistory();
   const { data: customPatterns = [] } = useCustomPatterns();
@@ -36,9 +36,11 @@ export default function ProfileScreen() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncTone, setSyncTone] = useState<'success' | 'info' | 'warning' | 'error'>('info');
   const [syncing, setSyncing] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const handleSyncNow = async () => {
+    if (syncing) return;
     setSyncing(true);
     setSyncMessage(null);
     const report = await synchronizeLocalWithCloud({
@@ -59,12 +61,33 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSyncMessage(null);
+    try {
+      await signOut();
+      setSyncTone('info');
+      setSyncMessage('Signed out. Your patterns stay saved on this device.');
+    } catch {
+      setSyncTone('error');
+      setSyncMessage("We couldn't sign you out right now. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   const handleClearLocalData = async () => {
     setConfirmClearOpen(false);
-    await clearAllLocalUserData();
-    await queryClient.invalidateQueries();
-    setSyncTone('info');
-    setSyncMessage('All local history, custom patterns, and learning logs on this device were cleared.');
+    try {
+      await clearAllLocalUserData();
+      await queryClient.invalidateQueries();
+      setSyncTone('info');
+      setSyncMessage('All local history, custom patterns, and learning logs on this device were cleared.');
+    } catch {
+      setSyncTone('error');
+      setSyncMessage("We couldn't clear your device data right now. Please try again.");
+    }
   };
 
   return (
@@ -107,10 +130,11 @@ export default function ProfileScreen() {
               </View>
               <View className="flex-1">
                 <SecondaryButton
-                  label="Sign Out"
+                  label={signingOut ? 'Signing Out...' : 'Sign Out'}
                   icon="logout"
                   compact
-                  onPress={() => signOut()}
+                  disabled={signingOut}
+                  onPress={handleSignOut}
                 />
               </View>
             </View>
@@ -201,15 +225,15 @@ export default function ProfileScreen() {
           </View>
 
           <Text className="font-body text-body-sm text-on-surface-variant">
-            Vibration Hardware:{' '}
+            Vibration motor:{' '}
             {capabilities?.nativeModuleAvailable
               ? capabilities.hasAmplitudeControl
-                ? 'Native Android Waveform + Amplitude Control'
-                : 'Native Android Timing Waveform'
-              : 'Standard Timing Fallback'}
+                ? 'Full strength & rhythm support'
+                : 'Standard rhythm support'
+              : 'Basic vibration mode'}
           </Text>
           <Text className="font-body text-body-sm text-on-surface-variant">
-            Cloud Backend: {isSupabaseConfigured() ? 'Supabase Configured' : 'Local-Only Mode (.env unset)'}
+            Cloud backup: {isSupabaseConfigured() ? 'Connected' : 'Saved on this device only'}
           </Text>
 
           {isSignedIn ? (

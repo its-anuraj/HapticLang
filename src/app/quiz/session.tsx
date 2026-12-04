@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -68,24 +68,52 @@ export default function QuizSessionScreen() {
   const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
 
-  const [selectedOption, setSelectedOption] = useState<string | null>(null);
-  const [hasPlayedCurrent, setHasPlayedCurrent] = useState(false);
-
-  // Advanced mode selectors
-  const [advEvent, setAdvEvent] = useState<EventType>('navigation');
-  const [advDir, setAdvDir] = useState<Direction>('none');
-  const [advUrgency, setAdvUrgency] = useState<Urgency>('normal');
+  const [formState, setFormState] = useState<{
+    qId: string | null;
+    selectedOption: string | null;
+    hasPlayedCurrent: boolean;
+    advEvent: EventType;
+    advDir: Direction;
+    advUrgency: Urgency;
+  }>({
+    qId: null,
+    selectedOption: null,
+    hasPlayedCurrent: false,
+    advEvent: 'navigation',
+    advDir: 'none',
+    advUrgency: 'normal',
+  });
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const question = questions[currentIndex];
+  const currentQId = question?.questionId ?? null;
+  const isCurrentState = currentQId !== null && formState.qId === currentQId;
+  const selectedOption = isCurrentState ? formState.selectedOption : null;
+  const hasPlayedCurrent = isCurrentState ? formState.hasPlayedCurrent : false;
+  const advEvent = isCurrentState ? formState.advEvent : 'navigation';
+  const advDir = isCurrentState ? formState.advDir : 'none';
+  const advUrgency = isCurrentState ? formState.advUrgency : 'normal';
 
-  // Reset local selection cleanly whenever advancing question (never auto-vibrate on render!)
-  useEffect(() => {
-    setSelectedOption(null);
-    setHasPlayedCurrent(false);
-    setAdvEvent('navigation');
-    setAdvDir('none');
-    setAdvUrgency('normal');
-  }, [currentIndex]);
+  const patchQuestionForm = (
+    patch: Partial<{
+      selectedOption: string | null;
+      hasPlayedCurrent: boolean;
+      advEvent: EventType;
+      advDir: Direction;
+      advUrgency: Urgency;
+    }>
+  ) => {
+    if (!currentQId) return;
+    setFormState((prev) => ({
+      qId: currentQId,
+      selectedOption: prev.qId === currentQId ? prev.selectedOption : null,
+      hasPlayedCurrent: prev.qId === currentQId ? prev.hasPlayedCurrent : false,
+      advEvent: prev.qId === currentQId ? prev.advEvent : 'navigation',
+      advDir: prev.qId === currentQId ? prev.advDir : 'none',
+      advUrgency: prev.qId === currentQId ? prev.advUrgency : 'normal',
+      ...patch,
+    }));
+  };
 
   if (!question) {
     return (
@@ -115,7 +143,7 @@ export default function QuizSessionScreen() {
       stopPlayback('stopped');
       return;
     }
-    setHasPlayedCurrent(true);
+    patchQuestionForm({ hasPlayedCurrent: true });
     await playHapticSegments(question.pattern.id, question.pattern.segments);
   };
 
@@ -182,6 +210,8 @@ export default function QuizSessionScreen() {
   };
 
   const handleNextOrFinish = async () => {
+    if (saveSessionMutation.isPending) return;
+    setSaveError(null);
     stopPlayback('idle');
     const advanced = advanceQuestion();
     if (advanced) return;
@@ -190,19 +220,23 @@ export default function QuizSessionScreen() {
     const durationSeconds = Math.max(1, Math.round((Date.now() - sessionStartTimeMs) / 1000));
     const metrics = computeSessionMetrics(answers, previousSessions);
 
-    await saveSessionMutation.mutateAsync({
-      id: sessionId,
-      difficulty,
-      totalQuestions: metrics.totalQuestions,
-      correctAnswers: metrics.correctAnswers,
-      incorrectAnswers: metrics.incorrectAnswers,
-      accuracy: metrics.accuracy,
-      durationSeconds,
-      answers,
-    });
+    try {
+      await saveSessionMutation.mutateAsync({
+        id: sessionId,
+        difficulty,
+        totalQuestions: metrics.totalQuestions,
+        correctAnswers: metrics.correctAnswers,
+        incorrectAnswers: metrics.incorrectAnswers,
+        accuracy: metrics.accuracy,
+        durationSeconds,
+        answers,
+      });
 
-    completeSession(sessionId, metrics);
-    router.replace('/quiz/results');
+      completeSession(sessionId, metrics);
+      router.replace('/quiz/results');
+    } catch {
+      setSaveError("We couldn't save your quiz results right now. Please tap below to try again.");
+    }
   };
 
   return (
@@ -321,7 +355,7 @@ export default function QuizSessionScreen() {
               <Text className="font-headline text-headline-sm text-on-surface">
                 {difficulty === 'intermediate'
                   ? 'What did you just feel?'
-                  : 'Decode each semantic attribute:'}
+                  : 'Pick what kind of signal this was:'}
               </Text>
 
               {difficulty === 'intermediate' ? (
@@ -340,7 +374,7 @@ export default function QuizSessionScreen() {
                         label={option}
                         state={optState}
                         disabled={isAnswered}
-                        onPress={() => setSelectedOption(option)}
+                        onPress={() => patchQuestionForm({ selectedOption: option })}
                       />
                     );
                   })}
@@ -369,8 +403,10 @@ export default function QuizSessionScreen() {
                           <Pressable
                             key={ev}
                             disabled={isAnswered}
-                            onPress={() => setAdvEvent(ev)}
-                            className={`px-compact py-sm rounded-full border ${
+                            onPress={() => patchQuestionForm({ advEvent: ev })}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active, disabled: isAnswered }}
+                            className={`min-h-11 px-compact py-sm rounded-full border justify-center ${
                               active
                                 ? 'bg-primary border-primary'
                                 : 'bg-pure-white border-border'
@@ -400,8 +436,10 @@ export default function QuizSessionScreen() {
                           <Pressable
                             key={d}
                             disabled={isAnswered}
-                            onPress={() => setAdvDir(d)}
-                            className={`px-compact py-sm rounded-full border ${
+                            onPress={() => patchQuestionForm({ advDir: d })}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active, disabled: isAnswered }}
+                            className={`min-h-11 px-compact py-sm rounded-full border justify-center ${
                               active
                                 ? 'bg-primary border-primary'
                                 : 'bg-pure-white border-border'
@@ -431,8 +469,10 @@ export default function QuizSessionScreen() {
                           <Pressable
                             key={u}
                             disabled={isAnswered}
-                            onPress={() => setAdvUrgency(u)}
-                            className={`px-compact py-sm rounded-full border ${
+                            onPress={() => patchQuestionForm({ advUrgency: u })}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active, disabled: isAnswered }}
+                            className={`min-h-11 px-compact py-sm rounded-full border justify-center ${
                               active
                                 ? 'bg-primary border-primary'
                                 : 'bg-pure-white border-border'
@@ -490,11 +530,13 @@ export default function QuizSessionScreen() {
               <Text className="font-body text-body-sm text-on-surface-variant">
                 {currentFeedback.explanation}
               </Text>
+              {saveError ? <Toast message={saveError} tone="error" /> : null}
               <PrimaryButton
                 label={
                   currentIndex + 1 >= questions.length ? 'Finish & View Results' : 'Next Question'
                 }
                 icon="arrow-forward"
+                loading={saveSessionMutation.isPending}
                 onPress={handleNextOrFinish}
               />
             </View>

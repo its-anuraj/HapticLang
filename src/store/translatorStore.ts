@@ -11,6 +11,7 @@ interface TranslatorState {
   isTranslating: boolean;
   errorMessage: string | null;
   setMessageInput: (text: string) => void;
+  startDraftFromHome: (text: string) => void;
   setTranslating: (loading: boolean) => void;
   setTranslationSuccess: (message: string, interpretation: AIInterpretation) => void;
   setTranslationError: (message: string) => void;
@@ -39,6 +40,13 @@ export const useTranslatorStore = create<TranslatorState>((set, get) => ({
   errorMessage: null,
 
   setMessageInput: (messageInput) => set({ messageInput }),
+  startDraftFromHome: (messageInput) =>
+    set({
+      messageInput,
+      aiResult: null,
+      sourceMode: null,
+      errorMessage: null,
+    }),
   setTranslating: (isTranslating) => set({ isTranslating, errorMessage: null }),
 
   setTranslationSuccess: (message, interpretation) =>

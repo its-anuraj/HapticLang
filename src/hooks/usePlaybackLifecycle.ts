@@ -1,7 +1,6 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
 import { refreshHardwareCapabilities, stopPlayback } from '@/features/haptics/playback/coordinator';
 
 /**

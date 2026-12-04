@@ -161,7 +161,7 @@ export default function SignUpScreen() {
           <View className="bg-pure-white border border-border rounded-md p-section gap-compact">
             <Toast
               tone="info"
-              message="Clerk authentication is not configured in .env yet (EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY). Core features work offline in Guest Mode."
+              message="Account sign-in isn't enabled in this version yet. Core features remain available offline in Guest Mode."
             />
             <SecondaryButton
               label="Continue as Guest"

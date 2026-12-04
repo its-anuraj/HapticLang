@@ -57,7 +57,7 @@ export function MessageInput({
   maxLength = 500,
   label = 'Your Message',
   error,
-  helperText = 'Natural language input',
+  helperText = 'Describe a situation or alert in everyday words',
   testID,
 }: MessageInputProps) {
   return (

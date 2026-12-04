@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { EmptyState } from '@/components/feedback/FeedbackStates';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { SecondaryButton } from '@/components/ui/Buttons';
-import { ConfirmationModal } from '@/components/ui/InteractiveControls';
+import { ConfirmationModal, Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { findOfficialPatternById } from '@/constants/patterns';
 import {
@@ -34,6 +34,7 @@ export default function PatternDetailScreen() {
   const router = useRouter();
   const { patternId } = useLocalSearchParams<{ patternId: string }>();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
@@ -77,9 +78,15 @@ export default function PatternDetailScreen() {
   };
 
   const handleDeleteConfirm = async () => {
+    if (deleteCustom.isPending) return;
     setConfirmDeleteOpen(false);
-    await deleteCustom.mutateAsync(pattern.id);
-    router.replace('/patterns');
+    setDeleteError(null);
+    try {
+      await deleteCustom.mutateAsync(pattern.id);
+      router.replace('/patterns');
+    } catch {
+      setDeleteError("We couldn't delete this pattern right now. Please try again.");
+    }
   };
 
   return (
@@ -113,30 +120,34 @@ export default function PatternDetailScreen() {
           </View>
 
           {!pattern.isCustom ? (
-            <View className="flex-row gap-sm pt-sm border-t border-border">
-              <View className="flex-1 bg-pale-mint rounded-sm p-compact">
-                <Text className="font-label text-label-xs text-on-surface-variant">Event</Text>
-                <Text className="font-label-bold text-label-md text-on-surface">
-                  {EVENT_METADATA[pattern.semantic.eventType].label}
-                </Text>
+            <View className="gap-sm pt-sm border-t border-border">
+              <View className="flex-row gap-sm">
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-xs text-on-surface-variant">Event</Text>
+                  <Text className="font-label-bold text-label-md text-on-surface" numberOfLines={1}>
+                    {EVENT_METADATA[pattern.semantic.eventType].label}
+                  </Text>
+                </View>
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-xs text-on-surface-variant">Direction</Text>
+                  <Text className="font-label-bold text-label-md text-on-surface" numberOfLines={1}>
+                    {DIRECTION_LABELS[pattern.semantic.direction]}
+                  </Text>
+                </View>
               </View>
-              <View className="flex-1 bg-pale-mint rounded-sm p-compact">
-                <Text className="font-label text-label-xs text-on-surface-variant">Direction</Text>
-                <Text className="font-label-bold text-label-md text-on-surface">
-                  {DIRECTION_LABELS[pattern.semantic.direction]}
-                </Text>
-              </View>
-              <View className="flex-1 bg-pale-mint rounded-sm p-compact">
-                <Text className="font-label text-label-xs text-on-surface-variant">Urgency</Text>
-                <Text className="font-label-bold text-label-md text-on-surface">
-                  {URGENCY_LABELS[pattern.semantic.urgency]}
-                </Text>
-              </View>
-              <View className="flex-1 bg-pale-mint rounded-sm p-compact">
-                <Text className="font-label text-label-xs text-on-surface-variant">Distance</Text>
-                <Text className="font-label-bold text-label-md text-on-surface">
-                  {DISTANCE_LABELS[pattern.semantic.distance]}
-                </Text>
+              <View className="flex-row gap-sm">
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-xs text-on-surface-variant">Urgency</Text>
+                  <Text className="font-label-bold text-label-md text-on-surface" numberOfLines={1}>
+                    {URGENCY_LABELS[pattern.semantic.urgency]}
+                  </Text>
+                </View>
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-xs text-on-surface-variant">Distance</Text>
+                  <Text className="font-label-bold text-label-md text-on-surface" numberOfLines={1}>
+                    {DISTANCE_LABELS[pattern.semantic.distance]}
+                  </Text>
+                </View>
               </View>
             </View>
           ) : null}
@@ -182,11 +193,14 @@ export default function PatternDetailScreen() {
           onCustomize={handleCustomizeOrEdit}
         />
 
+        {deleteError ? <Toast message={deleteError} tone="error" /> : null}
+
         {pattern.isCustom ? (
           <SecondaryButton
-            label="Delete Custom Pattern"
+            label={deleteCustom.isPending ? 'Removing Pattern...' : 'Delete Custom Pattern'}
             icon="delete-outline"
             tone="danger"
+            disabled={deleteCustom.isPending}
             onPress={() => setConfirmDeleteOpen(true)}
           />
         ) : null}

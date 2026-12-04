@@ -4,9 +4,11 @@ import {
   favoritesRepository,
   historyRepository,
   learningRepository,
+  tombstoneRepository,
 } from '@/database/repositories';
 import { resetDatabaseForTesting } from '@/database/client';
-import { synchronizeLocalWithCloud } from '@/services/sync/syncService';
+import { deleteAllCloudUserData, synchronizeLocalWithCloud } from '@/services/sync/syncService';
+import * as supabaseClient from '@/services/supabase/client';
 import NetInfo from '@react-native-community/netinfo';
 
 jest.mock('@react-native-community/netinfo', () => ({
@@ -113,6 +115,29 @@ jest.mock('expo-sqlite', () => ({
         mockState.sessions.forEach((s) => {
           if (s.id === params[0]) s.sync_status = 'synced';
         });
+      } else if (sql.includes('INSERT INTO sync_tombstones')) {
+        const entityType = sql.includes("'favorite'")
+          ? 'favorite'
+          : sql.includes("'custom_pattern'")
+            ? 'custom_pattern'
+            : 'history';
+        mockState.tombstones.push({
+          id: params[0],
+          entity_type: entityType,
+          entity_id: params[1],
+          created_at: params[2],
+        });
+      } else if (sql.includes('DELETE FROM sync_tombstones WHERE id IN')) {
+        mockState.tombstones = mockState.tombstones.filter((t) => !params.includes(t.id));
+      } else if (sql.includes('DELETE FROM sync_tombstones WHERE entity_type')) {
+        const entityType = sql.includes("'favorite'")
+          ? 'favorite'
+          : sql.includes("'custom_pattern'")
+            ? 'custom_pattern'
+            : 'history';
+        mockState.tombstones = mockState.tombstones.filter(
+          (t) => !(t.entity_type === entityType && t.entity_id === params[0])
+        );
       } else if (sql.includes('DELETE FROM sync_tombstones')) {
         mockState.tombstones = [];
       }
@@ -212,5 +237,43 @@ describe('Local Persistence & Cloud Synchronization Integration', () => {
       getToken: async () => 'jwt-token',
     });
     expect(report.status).toBe('not_configured');
+  });
+
+  it('removes only targeted tombstone IDs and clears favorite tombstone on re-add', async () => {
+    await favoritesRepository.toggle('official_left_turn');
+    await favoritesRepository.toggle('official_left_turn');
+    let tombstones = await tombstoneRepository.list();
+    expect(tombstones).toHaveLength(1);
+    const firstTombId = tombstones[0].id;
+
+    // Re-favoriting clears stale delete tombstone cleanly
+    await favoritesRepository.toggle('official_left_turn');
+    expect(await tombstoneRepository.list()).toHaveLength(0);
+
+    // Unfavorite twice across two patterns and remove only first tombstone
+    await favoritesRepository.toggle('official_left_turn');
+    await favoritesRepository.toggle('official_warning');
+    await favoritesRepository.toggle('official_warning');
+    tombstones = await tombstoneRepository.list();
+    expect(tombstones.length).toBeGreaterThanOrEqual(2);
+    const keptId = tombstones[1].id;
+    await tombstoneRepository.removeByIds([tombstones[0].id]);
+    const remaining = await tombstoneRepository.list();
+    expect(remaining.some((t) => t.id === keptId)).toBe(true);
+    expect(firstTombId).toBeTruthy();
+  });
+
+  it('surfaces error when cloud user deletion fails on any table', async () => {
+    const spy = jest.spyOn(supabaseClient, 'createClerkSupabaseClient').mockReturnValue({
+      from: () => ({
+        delete: () => ({
+          eq: async () => ({ error: { message: 'RLS failure' } }),
+        }),
+      }),
+    } as never);
+
+    const res = await deleteAllCloudUserData(async () => 'token', 'user_123');
+    expect(res.success).toBe(false);
+    spy.mockRestore();
   });
 });

@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { z } from 'npm:zod@3.24.2';
 import { verifyClerkTokenFromRequest } from '../_shared/auth.ts';
 import { corsHeaders, jsonError, jsonSuccess } from '../_shared/http.ts';
+import { findForeignOwnedIds } from '../_shared/ownership.ts';
 
 const AnswerSchema = z.object({
   id: z.string().uuid().optional(),
@@ -72,6 +73,27 @@ Deno.serve(async (req: Request) => {
   const accuracy = Number(((correctAnswers / totalQuestions) * 100).toFixed(2));
 
   try {
+    const foreignSessionIds = await findForeignOwnedIds(
+      admin,
+      'learning_sessions',
+      [payload.id],
+      verified.userId
+    );
+    if (foreignSessionIds.length > 0) {
+      return jsonError('FORBIDDEN', 'You do not have permission to update this learning session.', 403);
+    }
+
+    const answerIds = payload.answers.map((a) => a.id).filter((id): id is string => Boolean(id));
+    const foreignAnswerIds = await findForeignOwnedIds(
+      admin,
+      'learning_answers',
+      answerIds,
+      verified.userId
+    );
+    if (foreignAnswerIds.length > 0) {
+      return jsonError('FORBIDDEN', 'You do not have permission to modify one or more answers.', 403);
+    }
+
     const { error: sessionErr } = await admin.from('learning_sessions').upsert(
       {
         id: payload.id,
