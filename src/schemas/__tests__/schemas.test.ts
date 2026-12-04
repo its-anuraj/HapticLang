@@ -5,6 +5,7 @@ import {
 } from '@/schemas/semantic';
 import { CustomPatternFormSchema } from '@/schemas/pattern';
 import { LearningSessionSchema } from '@/schemas/learning';
+import { getClientEnv, isSupabaseConfigured, parseClientEnv } from '@/schemas/env';
 
 describe('Zod Boundary Validation Schemas', () => {
   describe('MessageInputSchema', () => {
@@ -170,6 +171,31 @@ describe('Zod Boundary Validation Schemas', () => {
         ],
       });
       expect(session.answers).toHaveLength(2);
+    });
+  });
+
+  describe('ClientEnv', () => {
+    it('accepts EXPO_PUBLIC_SUPABASE_KEY when EXPO_PUBLIC_SUPABASE_ANON_KEY is unset', () => {
+      const env = parseClientEnv({
+        EXPO_PUBLIC_SUPABASE_URL: 'https://demo-project.supabase.co',
+        EXPO_PUBLIC_SUPABASE_KEY: 'sb_publishable_test_key',
+      });
+      expect(env.EXPO_PUBLIC_SUPABASE_ANON_KEY).toBe('sb_publishable_test_key');
+      expect(isSupabaseConfigured(env)).toBe(true);
+    });
+
+    it('prefers EXPO_PUBLIC_SUPABASE_ANON_KEY when both are provided', () => {
+      const env = parseClientEnv({
+        EXPO_PUBLIC_SUPABASE_URL: 'https://demo-project.supabase.co',
+        EXPO_PUBLIC_SUPABASE_ANON_KEY: 'anon_primary',
+        EXPO_PUBLIC_SUPABASE_KEY: 'sb_publishable_fallback',
+      });
+      expect(env.EXPO_PUBLIC_SUPABASE_ANON_KEY).toBe('anon_primary');
+    });
+
+    it('exposes a typed getClientEnv snapshot safely', () => {
+      const env = getClientEnv();
+      expect(['development', 'preview', 'production']).toContain(env.EXPO_PUBLIC_APP_ENV);
     });
   });
 });

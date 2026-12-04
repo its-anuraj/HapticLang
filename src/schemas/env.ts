@@ -20,12 +20,17 @@ export const ClientEnvSchema = z.object({
 
 export type ClientEnv = z.infer<typeof ClientEnvSchema>;
 
-export function getClientEnv(): ClientEnv {
+export function parseClientEnv(raw: Record<string, string | undefined>): ClientEnv {
+  const supabaseKey =
+    raw.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    raw.EXPO_PUBLIC_SUPABASE_KEY?.trim() ||
+    undefined;
+
   const parsed = ClientEnvSchema.safeParse({
-    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
-    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV ?? 'development',
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: raw.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    EXPO_PUBLIC_SUPABASE_URL: raw.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: supabaseKey,
+    EXPO_PUBLIC_APP_ENV: raw.EXPO_PUBLIC_APP_ENV ?? 'development',
   });
 
   if (!parsed.success) {
@@ -39,6 +44,16 @@ export function getClientEnv(): ClientEnv {
   }
 
   return parsed.data;
+}
+
+export function getClientEnv(): ClientEnv {
+  return parseClientEnv({
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    EXPO_PUBLIC_SUPABASE_KEY: process.env.EXPO_PUBLIC_SUPABASE_KEY,
+    EXPO_PUBLIC_APP_ENV: process.env.EXPO_PUBLIC_APP_ENV,
+  });
 }
 
 export function isClerkConfigured(env: ClientEnv = getClientEnv()): boolean {
