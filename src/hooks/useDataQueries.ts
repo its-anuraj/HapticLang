@@ -1,0 +1,145 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  customPatternsRepository,
+  favoritesRepository,
+  historyRepository,
+  learningRepository,
+} from '@/database/repositories';
+import { computeOverallAnalytics } from '@/features/learning/engine';
+import { ValidatedLearningSession } from '@/schemas/learning';
+import { HapticSegment, PatternCategory } from '@/types/haptics';
+
+export const QueryKeys = {
+  history: ['local', 'history'] as const,
+  customPatterns: ['local', 'customPatterns'] as const,
+  favorites: ['local', 'favorites'] as const,
+  learningSessions: ['local', 'learningSessions'] as const,
+  learningAnswers: ['local', 'learningAnswers'] as const,
+};
+
+export function useTranslationHistory() {
+  return useQuery({
+    queryKey: QueryKeys.history,
+    queryFn: () => historyRepository.list(100),
+  });
+}
+
+export function useCustomPatterns() {
+  return useQuery({
+    queryKey: QueryKeys.customPatterns,
+    queryFn: () => customPatternsRepository.list(),
+  });
+}
+
+export function useFavoritePatternIds() {
+  return useQuery({
+    queryKey: QueryKeys.favorites,
+    queryFn: async () => {
+      const items = await favoritesRepository.list();
+      return items.map((i) => i.patternId);
+    },
+  });
+}
+
+export function useLearningStats() {
+  const sessionsQuery = useQuery({
+    queryKey: QueryKeys.learningSessions,
+    queryFn: () => learningRepository.listSessions(50),
+  });
+  const answersQuery = useQuery({
+    queryKey: QueryKeys.learningAnswers,
+    queryFn: () => learningRepository.listAnswers(),
+  });
+
+  const analytics = computeOverallAnalytics(
+    sessionsQuery.data ?? [],
+    answersQuery.data ?? []
+  );
+
+  return {
+    sessions: sessionsQuery.data ?? [],
+    answers: answersQuery.data ?? [],
+    analytics,
+    isLoading: sessionsQuery.isLoading || answersQuery.isLoading,
+    refetch: async () => {
+      await Promise.all([sessionsQuery.refetch(), answersQuery.refetch()]);
+    },
+  };
+}
+
+export function useToggleFavoriteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patternId: string) => favoritesRepository.toggle(patternId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.favorites });
+    },
+  });
+}
+
+export function useSaveCustomPatternMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      id?: string;
+      name: string;
+      description: string;
+      category: PatternCategory;
+      segments: HapticSegment[];
+    }) => customPatternsRepository.save(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.customPatterns });
+    },
+  });
+}
+
+export function useDeleteCustomPatternMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => customPatternsRepository.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.customPatterns });
+    },
+  });
+}
+
+export function useAddHistoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: historyRepository.add,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.history });
+    },
+  });
+}
+
+export function useDeleteHistoryItemMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => historyRepository.remove(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.history });
+    },
+  });
+}
+
+export function useClearHistoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => historyRepository.clearAll(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.history });
+    },
+  });
+}
+
+export function useSaveLearningSessionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (session: ValidatedLearningSession) => learningRepository.saveSession(session),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.learningSessions });
+      queryClient.invalidateQueries({ queryKey: QueryKeys.learningAnswers });
+    },
+  });
+}

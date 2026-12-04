@@ -1,0 +1,318 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pattern Learning Mode — HapticLang</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sage-green': '#729B83',
+        'on-sage-green': '#002113',
+        'deep-sage': '#527A65',
+        'on-deep-sage': '#FFFFFF',
+        'soft-mint': '#E5F1E9',
+        'on-soft-mint': '#0F3725',
+        'pale-mint': '#F0F7F2',
+        'on-pale-mint': '#26372F',
+        'sky-blue': '#A9C9D8',
+        'on-sky-blue': '#001F29',
+        'soft-sky': '#EDF5F8',
+        'on-soft-sky': '#143440',
+        'warm-white': '#FAFBF8',
+        'pure-white': '#FFFFFF',
+        'primary-text': '#26372F',
+        'secondary-text': '#506259',
+        'muted-text': '#75837B',
+        'subtle-text': '#9AA69E',
+        'success': '#6DAB83',
+        'on-success': '#002113',
+        'warning': '#D5A75C',
+        'on-warning': '#26372F',
+        'error': '#D47770',
+        'on-error': '#331014',
+        'info': '#7FAFC3',
+        'on-info': '#001F29',
+        'border': '#E5EBE6',
+        'primary': '#527A65',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#E5F1E9',
+        'on-primary-container': '#0F3725',
+        'secondary': '#A9C9D8',
+        'on-secondary': '#001F29',
+        'secondary-container': '#EDF5F8',
+        'on-secondary-container': '#143440',
+        'surface': '#FAFBF8',
+        'on-surface': '#26372F',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F0F7F2',
+        'surface-container': '#E5F1E9',
+        'on-surface-variant': '#506259',
+        'outline': '#75837B',
+        'outline-variant': '#E5EBE6',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'input': '14px',
+        'DEFAULT': '14px',
+        'md': '18px',
+        'lg': '22px',
+        'sheet': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'minimal': '4px',
+        'sm': '8px',
+        'compact': '12px',
+        'standard': '16px',
+        'section': '20px',
+        'lg': '24px',
+        'major': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['34px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-lg': ['26px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['21px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['17px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-xs': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'pulse-beat': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'pulse-beat': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'pulse-beat': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      font-size: 20px;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="px-section pt-lg pb-standard flex flex-col gap-minimal">
+      <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Learn Haptic Language</h1>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Train your sense of touch.</p>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-section pb-28 flex flex-col gap-standard">
+
+      <!-- Learning Progress Summary Card -->
+      <section aria-label="Learning progress">
+        <div class="bg-pure-white border border-border rounded-md p-standard shadow-sm flex flex-col gap-compact">
+          <div class="flex items-center justify-between gap-compact">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Current Level</span>
+              <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Beginner</span>
+            </div>
+            <div class="text-right">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Patterns Learned</span>
+              <p data-design-text-token="headline-sm" class="font-headline text-headline-sm text-primary tabular-nums">6 / 12</p>
+            </div>
+          </div>
+
+          <div class="w-full h-2.5 rounded-full bg-soft-mint overflow-hidden" role="progressbar" aria-valuenow="50" aria-valuemin="0" aria-valuemax="100" aria-label="Learning progress 50%">
+            <div class="h-full w-1/2 rounded-full bg-primary"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Difficulty Categories -->
+      <div class="grid grid-cols-3 gap-sm" role="group" aria-label="Difficulty level">
+        <button type="button" aria-pressed="true" class="diff-btn min-h-11 px-compact py-sm rounded-input bg-primary text-on-primary font-label text-label-md">Beginner</button>
+        <button type="button" aria-pressed="false" class="diff-btn min-h-11 px-compact py-sm rounded-input bg-pure-white border border-border text-on-surface-variant font-label text-label-md hover:bg-pale-mint">Intermediate</button>
+        <button type="button" aria-pressed="false" class="diff-btn min-h-11 px-compact py-sm rounded-input bg-pure-white border border-border text-on-surface-variant font-label text-label-md hover:bg-pale-mint">Advanced</button>
+      </div>
+
+      <!-- Active Quiz Card (Answer hidden before playback) -->
+      <section aria-labelledby="quiz-question-heading">
+        <article class="bg-pure-white border border-border rounded-md p-section shadow-sm flex flex-col gap-standard">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary tabular-nums">Question 3 of 10</span>
+            <span id="score-badge" data-design-text-token="label-sm" class="px-compact py-minimal rounded-full bg-pale-mint text-on-surface font-label text-label-sm tabular-nums">Score: 2 / 2</span>
+          </div>
+
+          <!-- Blind Pattern Playback Box -->
+          <div class="bg-pale-mint border border-border rounded-input p-section flex flex-col items-center text-center gap-compact">
+            <button id="play-unknown-btn" type="button" class="inline-flex items-center justify-center gap-sm min-h-12 px-lg py-compact rounded-full bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined" aria-hidden="true">vibration</span>
+              <span data-design-text-token="label-lg">Play Unknown Pattern</span>
+            </button>
+            <p id="playback-hint" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tap to feel the tactile sequence, then choose its meaning below.</p>
+          </div>
+
+          <h2 id="quiz-question-heading" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">What did you just feel?</h2>
+
+          <!-- Multiple Choice Options -->
+          <div class="flex flex-col gap-sm" id="quiz-options">
+            <button type="button" data-answer="Left Turn" class="quiz-option w-full min-h-12 px-standard py-compact rounded-input bg-pure-white border border-border text-left font-label text-label-lg text-on-surface hover:bg-pale-mint flex items-center justify-between">
+              <span>Left Turn</span>
+              <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+            </button>
+
+            <button type="button" data-answer="Right Turn" class="quiz-option w-full min-h-12 px-standard py-compact rounded-input bg-pure-white border border-border text-left font-label text-label-lg text-on-surface hover:bg-pale-mint flex items-center justify-between">
+              <span>Right Turn</span>
+              <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+            </button>
+
+            <button type="button" data-answer="Warning" class="quiz-option w-full min-h-12 px-standard py-compact rounded-input bg-pure-white border border-border text-left font-label text-label-lg text-on-surface hover:bg-pale-mint flex items-center justify-between">
+              <span>Warning</span>
+              <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+            </button>
+
+            <button type="button" data-answer="Success" class="quiz-option w-full min-h-12 px-standard py-compact rounded-input bg-pure-white border border-border text-left font-label text-label-lg text-on-surface hover:bg-pale-mint flex items-center justify-between">
+              <span>Success</span>
+              <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+            </button>
+          </div>
+
+          <!-- Feedback Panel (revealed after answering) -->
+          <div id="quiz-feedback" class="hidden rounded-input p-standard border flex flex-col gap-sm" role="status" aria-live="polite">
+            <div class="flex items-center gap-sm">
+              <span id="feedback-icon" class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              <span id="feedback-title" data-design-text-token="label-lg" class="font-label text-label-lg">Correct — Left Turn</span>
+            </div>
+            <p id="feedback-body" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+              Two short pulses followed by one long pulse indicate a left-hand navigation turn.
+            </p>
+            <button id="next-q-btn" type="button" class="w-full min-h-12 px-standard py-compact rounded-input bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container">
+              Next Question
+            </button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation (4-item shared shell) -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 z-30 bg-pure-white border-t border-border">
+      <div class="max-w-md mx-auto grid grid-cols-4 px-sm py-sm">
+        <a href="#home" class="flex flex-col items-center justify-center gap-minimal min-h-12 py-minimal text-on-surface-variant hover:text-on-surface">
+          <span class="px-standard py-minimal rounded-full flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">home</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Home</span>
+        </a>
+
+        <a href="#create" class="flex flex-col items-center justify-center gap-minimal min-h-12 py-minimal text-on-surface-variant hover:text-on-surface">
+          <span class="px-standard py-minimal rounded-full flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Create</span>
+        </a>
+
+        <a href="#learn" aria-current="page" class="flex flex-col items-center justify-center gap-minimal min-h-12 py-minimal">
+          <span class="px-standard py-minimal rounded-full bg-soft-mint text-primary flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">school</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Learn</span>
+        </a>
+
+        <a href="#history" class="flex flex-col items-center justify-center gap-minimal min-h-12 py-minimal text-on-surface-variant hover:text-on-surface">
+          <span class="px-standard py-minimal rounded-full flex items-center justify-center">
+            <span class="material-symbols-outlined" aria-hidden="true">history</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">History</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const playBtn = document.getElementById('play-unknown-btn');
+      const hint = document.getElementById('playback-hint');
+      const options = document.querySelectorAll('.quiz-option');
+      const feedback = document.getElementById('quiz-feedback');
+      const feedbackTitle = document.getElementById('feedback-title');
+      const feedbackBody = document.getElementById('feedback-body');
+      const scoreBadge = document.getElementById('score-badge');
+      const correctAnswer = 'Left Turn';
+
+      playBtn.addEventListener('click', function () {
+        if (navigator.vibrate) {
+          try { navigator.vibrate([180, 120, 180, 120, 450]); } catch (e) {}
+        }
+        hint.textContent = 'Pattern played! Select the matching meaning below.';
+      });
+
+      options.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          const picked = opt.getAttribute('data-answer');
+          const isCorrect = picked === correctAnswer;
+          feedback.classList.remove('hidden', 'bg-soft-mint', 'border-primary', 'bg-soft-sky', 'border-error');
+          if (isCorrect) {
+            feedback.classList.add('bg-soft-mint', 'border-primary');
+            feedbackTitle.textContent = 'Correct — Left Turn';
+            scoreBadge.textContent = 'Score: 3 / 3';
+          } else {
+            feedback.classList.add('bg-soft-sky', 'border-error');
+            feedbackTitle.textContent = 'Not quite — That was Left Turn';
+            scoreBadge.textContent = 'Score: 2 / 3';
+          }
+          feedbackBody.textContent = 'Two short pulses followed by one long pulse indicate a left-hand navigation turn.';
+        });
+      });
+
+      document.querySelectorAll('.diff-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.diff-btn').forEach(function (b) {
+            const active = b === btn;
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            b.classList.toggle('bg-primary', active);
+            b.classList.toggle('text-on-primary', active);
+            b.classList.toggle('bg-pure-white', !active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-border', !active);
+            b.classList.toggle('text-on-surface-variant', !active);
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

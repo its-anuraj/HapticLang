@@ -1,0 +1,11 @@
+[project]
+name = "hapticlang"
+
+[functions.translate-message]
+verify_jwt = false
+
+[functions.sync-user-data]
+verify_jwt = false
+
+[functions.save-learning-session]
+verify_jwt = false

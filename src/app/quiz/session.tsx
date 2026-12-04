@@ -1,0 +1,506 @@
+import React, { useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { EmptyState } from '@/components/feedback/FeedbackStates';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
+import { ProgressBar, QuizOption, Toast } from '@/components/ui/InteractiveControls';
+import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import {
+  DIRECTION_LABELS,
+  EVENT_METADATA,
+  URGENCY_LABELS,
+} from '@/features/haptics/codebook/v1';
+import { PulseTimeline } from '@/features/haptics/components/PulseTimeline';
+import {
+  playHapticSegments,
+  stopPlayback,
+} from '@/features/haptics/playback/coordinator';
+import {
+  computeSessionMetrics,
+  evaluateAdvancedAnswer,
+  evaluateIntermediateAnswer,
+} from '@/features/learning/engine';
+import { useLearningStats, useSaveLearningSessionMutation } from '@/hooks/useDataQueries';
+import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
+import { ValidatedLearningAnswer } from '@/schemas/learning';
+import { useLearningStore } from '@/store/learningStore';
+import { usePlaybackStore } from '@/store/playbackStore';
+import { Colors } from '@/theme/tokens';
+import { Direction, EventType, Urgency } from '@/types/haptics';
+import { generateUuid } from '@/utils/uuid';
+
+const ADVANCED_EVENTS: EventType[] = [
+  'navigation',
+  'warning',
+  'cab_arrival',
+  'delivery_arrival',
+  'notification',
+  'success',
+  'task_complete',
+];
+const ADVANCED_DIRECTIONS: Direction[] = ['left', 'right', 'forward', 'backward', 'none'];
+const ADVANCED_URGENCIES: Urgency[] = ['low', 'normal', 'high', 'critical'];
+
+export default function QuizSessionScreen() {
+  usePlaybackLifecycle();
+  const router = useRouter();
+
+  const {
+    difficulty,
+    questions,
+    currentIndex,
+    questionStartTimeMs,
+    sessionStartTimeMs,
+    answers,
+    currentFeedback,
+    submitAnswer,
+    advanceQuestion,
+    completeSession,
+  } = useLearningStore();
+
+  const { sessions: previousSessions } = useLearningStats();
+  const saveSessionMutation = useSaveLearningSessionMutation();
+
+  const playbackStatus = usePlaybackStore((s) => s.status);
+  const activePatternId = usePlaybackStore((s) => s.activePatternId);
+  const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
+  const statusMessage = usePlaybackStore((s) => s.statusMessage);
+
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [hasPlayedCurrent, setHasPlayedCurrent] = useState(false);
+
+  // Advanced mode selectors
+  const [advEvent, setAdvEvent] = useState<EventType>('navigation');
+  const [advDir, setAdvDir] = useState<Direction>('none');
+  const [advUrgency, setAdvUrgency] = useState<Urgency>('normal');
+
+  const question = questions[currentIndex];
+
+  // Reset local selection cleanly whenever advancing question (never auto-vibrate on render!)
+  useEffect(() => {
+    setSelectedOption(null);
+    setHasPlayedCurrent(false);
+    setAdvEvent('navigation');
+    setAdvDir('none');
+    setAdvUrgency('normal');
+  }, [currentIndex]);
+
+  if (!question) {
+    return (
+      <ScreenContainer>
+        <AppHeader title="Learning Session" showBack />
+        <View className="px-section pt-lg">
+          <EmptyState
+            icon="school"
+            title="No active lesson or quiz"
+            description="Choose a difficulty level on the Learn tab to begin."
+            actionLabel="Go to Learn"
+            onAction={() => router.replace('/(tabs)/learn')}
+          />
+        </View>
+      </ScreenContainer>
+    );
+  }
+
+  const isThisPlaying =
+    playbackStatus === 'playing' && activePatternId === question.pattern.id;
+  const isAnswered = currentFeedback !== null;
+  const scoreCount = answers.filter((a) => a.isCorrect).length;
+  const progressPct = Math.round(((currentIndex + (isAnswered ? 1 : 0)) / questions.length) * 100);
+
+  const handlePlayPattern = async () => {
+    if (isThisPlaying) {
+      stopPlayback('stopped');
+      return;
+    }
+    setHasPlayedCurrent(true);
+    await playHapticSegments(question.pattern.id, question.pattern.segments);
+  };
+
+  const handleSubmitBeginnerPracticed = () => {
+    if (isAnswered) return;
+    const responseTimeMs = Math.max(0, Date.now() - questionStartTimeMs);
+    const answerRecord: ValidatedLearningAnswer = {
+      questionId: question.questionId,
+      patternId: question.pattern.id,
+      category: question.pattern.category,
+      selectedAnswer: question.pattern.name,
+      correctAnswer: question.pattern.name,
+      isCorrect: true,
+      responseTimeMs,
+    };
+    submitAnswer(answerRecord, {
+      isCorrect: true,
+      selectedLabel: question.pattern.name,
+      correctLabel: question.pattern.name,
+      explanation: `${question.pattern.meaning} (${question.pattern.pulseSequenceText})`,
+    });
+  };
+
+  const handleSubmitIntermediate = () => {
+    if (!selectedOption || isAnswered) return;
+    const evalRes = evaluateIntermediateAnswer(question, selectedOption);
+    const responseTimeMs = Math.max(0, Date.now() - questionStartTimeMs);
+
+    submitAnswer(
+      {
+        questionId: question.questionId,
+        patternId: question.pattern.id,
+        category: question.pattern.category,
+        selectedAnswer: evalRes.selectedLabel,
+        correctAnswer: evalRes.correctLabel,
+        isCorrect: evalRes.isCorrect,
+        responseTimeMs,
+      },
+      evalRes
+    );
+  };
+
+  const handleSubmitAdvanced = () => {
+    if (isAnswered) return;
+    const evalRes = evaluateAdvancedAnswer(question, {
+      eventType: advEvent,
+      direction: advDir,
+      urgency: advUrgency,
+    });
+    const responseTimeMs = Math.max(0, Date.now() - questionStartTimeMs);
+
+    submitAnswer(
+      {
+        questionId: question.questionId,
+        patternId: question.pattern.id,
+        category: question.pattern.category,
+        selectedAnswer: evalRes.selectedLabel,
+        correctAnswer: evalRes.correctLabel,
+        isCorrect: evalRes.isCorrect,
+        responseTimeMs,
+      },
+      evalRes
+    );
+  };
+
+  const handleNextOrFinish = async () => {
+    stopPlayback('idle');
+    const advanced = advanceQuestion();
+    if (advanced) return;
+
+    const sessionId = generateUuid();
+    const durationSeconds = Math.max(1, Math.round((Date.now() - sessionStartTimeMs) / 1000));
+    const metrics = computeSessionMetrics(answers, previousSessions);
+
+    await saveSessionMutation.mutateAsync({
+      id: sessionId,
+      difficulty,
+      totalQuestions: metrics.totalQuestions,
+      correctAnswers: metrics.correctAnswers,
+      incorrectAnswers: metrics.incorrectAnswers,
+      accuracy: metrics.accuracy,
+      durationSeconds,
+      answers,
+    });
+
+    completeSession(sessionId, metrics);
+    router.replace('/quiz/results');
+  };
+
+  return (
+    <ScreenContainer bottomInsetPad={40}>
+      <AppHeader
+        title={
+          difficulty === 'beginner'
+            ? 'Guided Study'
+            : difficulty === 'intermediate'
+              ? 'Recognition Quiz'
+              : 'Advanced Decoding'
+        }
+        showBack
+        onBack={() => {
+          stopPlayback('idle');
+          router.back();
+        }}
+        badgeText={`${currentIndex + 1} / ${questions.length}`}
+        badgeTone="mint"
+      />
+
+      <View className="px-section gap-standard">
+        <ProgressBar
+          progress={progressPct}
+          accessibilityLabel={`Session progress ${progressPct}%`}
+        />
+
+        <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
+          <View className="flex-row items-center justify-between">
+            <Text
+              className="font-label-bold text-label-md text-primary"
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
+              {difficulty === 'beginner' ? 'Lesson' : 'Question'} {currentIndex + 1} of{' '}
+              {questions.length}
+            </Text>
+            <View className="px-compact py-minimal rounded-full bg-pale-mint">
+              <Text
+                className="font-label text-label-sm text-on-surface"
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                Score: {scoreCount} / {answers.length}
+              </Text>
+            </View>
+          </View>
+
+          {difficulty === 'beginner' ? (
+            <>
+              <View className="gap-minimal">
+                <Text className="font-label text-label-sm text-primary">
+                  {question.pattern.category}
+                </Text>
+                <Text className="font-headline text-headline-lg text-on-surface">
+                  {question.pattern.name}
+                </Text>
+                <Text className="font-body text-body-md text-on-surface-variant">
+                  {question.pattern.meaning}
+                </Text>
+              </View>
+
+              <PulseTimeline
+                segments={question.pattern.segments}
+                activeSegmentIndex={isThisPlaying ? activeSegmentIndex : null}
+              />
+
+              <View className="bg-pale-mint rounded-sm px-standard py-compact">
+                <Text className="font-body text-body-sm text-on-surface">
+                  Sequence: {question.pattern.pulseSequenceText}
+                </Text>
+              </View>
+
+              <SecondaryButton
+                label={isThisPlaying ? 'Stop Pattern' : hasPlayedCurrent ? 'Replay Pattern' : 'Play Pattern'}
+                icon={isThisPlaying ? 'stop' : 'vibration'}
+                tone="mint"
+                onPress={handlePlayPattern}
+              />
+
+              {!isAnswered ? (
+                <PrimaryButton
+                  label="Mark Practiced"
+                  icon="check"
+                  onPress={handleSubmitBeginnerPracticed}
+                />
+              ) : null}
+            </>
+          ) : (
+            <>
+              {/* Blind Pattern Playback Box — Meaning strictly hidden before submit */}
+              <View className="bg-pale-mint border border-border rounded-input p-section items-center gap-compact">
+                <PrimaryButton
+                  label={
+                    isThisPlaying
+                      ? 'Stop Pattern'
+                      : hasPlayedCurrent
+                        ? 'Replay Unknown Pattern'
+                        : 'Play Unknown Pattern'
+                  }
+                  icon={isThisPlaying ? 'stop' : 'vibration'}
+                  onPress={handlePlayPattern}
+                />
+                <Text className="font-body text-body-sm text-on-surface-variant text-center">
+                  {hasPlayedCurrent
+                    ? 'Pattern played! Choose the matching meaning below before submitting.'
+                    : 'Tap to feel the tactile sequence, then select its meaning below.'}
+                </Text>
+              </View>
+
+              {statusMessage && activePatternId === question.pattern.id ? (
+                <Toast
+                  message={statusMessage}
+                  tone={playbackStatus === 'unsupported' ? 'warning' : 'info'}
+                />
+              ) : null}
+
+              <Text className="font-headline text-headline-sm text-on-surface">
+                {difficulty === 'intermediate'
+                  ? 'What did you just feel?'
+                  : 'Decode each semantic attribute:'}
+              </Text>
+
+              {difficulty === 'intermediate' ? (
+                <View className="gap-sm">
+                  {question.options.map((option) => {
+                    let optState: 'idle' | 'selected' | 'correct' | 'incorrect' = 'idle';
+                    if (isAnswered) {
+                      if (option === question.correctAnswer) optState = 'correct';
+                      else if (option === selectedOption) optState = 'incorrect';
+                    } else if (option === selectedOption) {
+                      optState = 'selected';
+                    }
+                    return (
+                      <QuizOption
+                        key={option}
+                        label={option}
+                        state={optState}
+                        disabled={isAnswered}
+                        onPress={() => setSelectedOption(option)}
+                      />
+                    );
+                  })}
+
+                  {!isAnswered ? (
+                    <View className="pt-sm">
+                      <PrimaryButton
+                        label="Submit Answer"
+                        icon="check"
+                        disabled={!selectedOption}
+                        onPress={handleSubmitIntermediate}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                <View className="gap-compact">
+                  <View className="gap-minimal">
+                    <Text className="font-label text-label-sm text-on-surface-variant">
+                      Event Type
+                    </Text>
+                    <View className="flex-row flex-wrap gap-sm">
+                      {ADVANCED_EVENTS.map((ev) => {
+                        const active = advEvent === ev;
+                        return (
+                          <Pressable
+                            key={ev}
+                            disabled={isAnswered}
+                            onPress={() => setAdvEvent(ev)}
+                            className={`px-compact py-sm rounded-full border ${
+                              active
+                                ? 'bg-primary border-primary'
+                                : 'bg-pure-white border-border'
+                            }`}
+                          >
+                            <Text
+                              className={`font-label text-label-sm ${
+                                active ? 'text-on-primary' : 'text-on-surface-variant'
+                              }`}
+                            >
+                              {EVENT_METADATA[ev].label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View className="gap-minimal">
+                    <Text className="font-label text-label-sm text-on-surface-variant">
+                      Direction
+                    </Text>
+                    <View className="flex-row flex-wrap gap-sm">
+                      {ADVANCED_DIRECTIONS.map((d) => {
+                        const active = advDir === d;
+                        return (
+                          <Pressable
+                            key={d}
+                            disabled={isAnswered}
+                            onPress={() => setAdvDir(d)}
+                            className={`px-compact py-sm rounded-full border ${
+                              active
+                                ? 'bg-primary border-primary'
+                                : 'bg-pure-white border-border'
+                            }`}
+                          >
+                            <Text
+                              className={`font-label text-label-sm ${
+                                active ? 'text-on-primary' : 'text-on-surface-variant'
+                              }`}
+                            >
+                              {DIRECTION_LABELS[d]}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View className="gap-minimal">
+                    <Text className="font-label text-label-sm text-on-surface-variant">
+                      Urgency
+                    </Text>
+                    <View className="flex-row flex-wrap gap-sm">
+                      {ADVANCED_URGENCIES.map((u) => {
+                        const active = advUrgency === u;
+                        return (
+                          <Pressable
+                            key={u}
+                            disabled={isAnswered}
+                            onPress={() => setAdvUrgency(u)}
+                            className={`px-compact py-sm rounded-full border ${
+                              active
+                                ? 'bg-primary border-primary'
+                                : 'bg-pure-white border-border'
+                            }`}
+                          >
+                            <Text
+                              className={`font-label text-label-sm ${
+                                active ? 'text-on-primary' : 'text-on-surface-variant'
+                              }`}
+                            >
+                              {URGENCY_LABELS[u]}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  {!isAnswered ? (
+                    <View className="pt-sm">
+                      <PrimaryButton
+                        label="Submit Answer"
+                        icon="check"
+                        onPress={handleSubmitAdvanced}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              )}
+            </>
+          )}
+
+          {/* Immediate Feedback Panel (only after submission) */}
+          {currentFeedback ? (
+            <View
+              className={`rounded-input p-standard border gap-sm ${
+                currentFeedback.isCorrect
+                  ? 'bg-soft-mint border-primary'
+                  : 'bg-soft-sky border-error'
+              }`}
+              accessibilityLiveRegion="polite"
+            >
+              <View className="flex-row items-center gap-sm">
+                <MaterialIcons
+                  name={currentFeedback.isCorrect ? 'check-circle' : 'info-outline'}
+                  size={20}
+                  color={currentFeedback.isCorrect ? Colors.primary : Colors.error}
+                />
+                <Text className="font-label-bold text-label-lg text-on-surface flex-1">
+                  {currentFeedback.isCorrect
+                    ? `Correct — ${currentFeedback.correctLabel}`
+                    : `Not quite — That was ${currentFeedback.correctLabel}`}
+                </Text>
+              </View>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                {currentFeedback.explanation}
+              </Text>
+              <PrimaryButton
+                label={
+                  currentIndex + 1 >= questions.length ? 'Finish & View Results' : 'Next Question'
+                }
+                icon="arrow-forward"
+                onPress={handleNextOrFinish}
+              />
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </ScreenContainer>
+  );
+}

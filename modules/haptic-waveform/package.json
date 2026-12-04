@@ -1,0 +1,6 @@
+{
+  "name": "haptic-waveform",
+  "version": "1.0.0",
+  "description": "Android VibratorManager and VibrationEffect waveform local Expo module for HapticLang",
+  "main": "src/index.ts"
+}

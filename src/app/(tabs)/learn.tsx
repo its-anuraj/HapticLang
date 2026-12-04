@@ -1,0 +1,241 @@
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { AppHeader } from '@/components/ui/AppHeader';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
+import { ProgressBar } from '@/components/ui/InteractiveControls';
+import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { OFFICIAL_PATTERNS } from '@/constants/patterns';
+import { useLearningStats } from '@/hooks/useDataQueries';
+import { LearningDifficulty } from '@/schemas/learning';
+import { useLearningStore } from '@/store/learningStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
+import { Colors } from '@/theme/tokens';
+import { formatRelativeTimestamp } from '@/utils/date';
+
+const DIFFICULTY_META: Record<
+  LearningDifficulty,
+  { label: string; title: string; summary: string; questionCount: number }
+> = {
+  beginner: {
+    label: 'Beginner',
+    title: 'Guided Vocabulary Study',
+    summary:
+      'See each pattern’s meaning, inspect its pulse timeline, and feel the vibration as many times as you like.',
+    questionCount: 6,
+  },
+  intermediate: {
+    label: 'Intermediate',
+    title: 'Blind Single-Choice Quiz',
+    summary:
+      'Feel an unknown tactile pattern with the answer hidden and identify which HapticLang signal played.',
+    questionCount: 6,
+  },
+  advanced: {
+    label: 'Advanced',
+    title: 'Multi-Field Semantic Decoding',
+    summary:
+      'Decode Event Type, Direction, and Urgency independently by touch alone.',
+    questionCount: 5,
+  },
+};
+
+export default function LearnScreen() {
+  const router = useRouter();
+  const preferredDifficulty = usePreferencesStore((s) => s.preferredDifficulty);
+  const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
+  const startNewSession = useLearningStore((s) => s.startNewSession);
+
+  const [selectedDiff, setSelectedDiff] = React.useState<LearningDifficulty>(preferredDifficulty);
+  const { sessions, analytics } = useLearningStats();
+
+  React.useEffect(() => {
+    setSelectedDiff(preferredDifficulty);
+  }, [preferredDifficulty]);
+
+  const learnedCount = analytics.masteredPatternIds.length;
+  const totalCount = OFFICIAL_PATTERNS.length;
+  const progressPct = totalCount > 0 ? Math.round((learnedCount / totalCount) * 100) : 0;
+  const meta = DIFFICULTY_META[selectedDiff];
+
+  const handleSelectDifficulty = (diff: LearningDifficulty) => {
+    setSelectedDiff(diff);
+    void updatePreferences({ preferredDifficulty: diff });
+  };
+
+  const handleStart = () => {
+    startNewSession(selectedDiff, meta.questionCount);
+    router.push('/quiz/session');
+  };
+
+  return (
+    <ScreenContainer bottomInsetPad={96}>
+      <AppHeader
+        title="Learn Haptic Language"
+        subtitle="Train your sense of touch."
+        rightSlot={
+          <SecondaryButton
+            label="Library"
+            icon="grid-view"
+            compact
+            onPress={() => router.push('/patterns')}
+          />
+        }
+      />
+
+      <View className="px-section gap-standard">
+        {/* Progress Summary Card */}
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
+          <View className="flex-row items-center justify-between gap-compact">
+            <View>
+              <Text className="font-label text-label-sm text-on-surface-variant">
+                Current Level
+              </Text>
+              <Text className="font-headline text-headline-sm text-on-surface">
+                {DIFFICULTY_META[selectedDiff].label}
+              </Text>
+            </View>
+            <View className="items-end">
+              <Text className="font-label text-label-sm text-on-surface-variant">
+                Patterns Learned
+              </Text>
+              <Text
+                className="font-headline text-headline-sm text-primary"
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                {learnedCount} / {totalCount}
+              </Text>
+            </View>
+          </View>
+
+          <ProgressBar
+            progress={progressPct}
+            accessibilityLabel={`Learning progress ${progressPct}%`}
+          />
+
+          <View className="flex-row justify-between pt-minimal">
+            <Text className="font-body text-body-sm text-on-surface-variant">
+              Available lessons: {totalCount} official codes
+            </Text>
+            {analytics.totalSessions > 0 ? (
+              <Text
+                className="font-label text-label-sm text-primary"
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                {analytics.overallAccuracy}% overall accuracy
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Difficulty Selector */}
+        <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+          {(['beginner', 'intermediate', 'advanced'] as LearningDifficulty[]).map((diff) => {
+            const active = selectedDiff === diff;
+            return (
+              <Pressable
+                key={diff}
+                onPress={() => handleSelectDifficulty(diff)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                className={`flex-1 min-h-11 px-compact py-sm rounded-input border items-center justify-center ${
+                  active
+                    ? 'bg-primary border-primary'
+                    : 'bg-pure-white border-border active:bg-pale-mint'
+                }`}
+              >
+                <Text
+                  className={`font-label-bold text-label-md ${
+                    active ? 'text-on-primary' : 'text-on-surface-variant'
+                  }`}
+                >
+                  {DIFFICULTY_META[diff].label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Selected Mode Card */}
+        <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
+          <View className="flex-row items-center gap-compact">
+            <View className="w-10 h-10 rounded-sm bg-soft-mint items-center justify-center">
+              <MaterialIcons name="school" size={22} color={Colors.primary} />
+            </View>
+            <View className="flex-1">
+              <Text className="font-headline text-headline-sm text-on-surface">
+                {meta.title}
+              </Text>
+              <Text className="font-label text-label-sm text-on-surface-variant">
+                {meta.questionCount} tactile exercises
+              </Text>
+            </View>
+          </View>
+
+          <Text className="font-body text-body-md text-on-surface-variant">{meta.summary}</Text>
+
+          <PrimaryButton
+            label={selectedDiff === 'beginner' ? 'Start Learning' : 'Start Quiz'}
+            icon="play-arrow"
+            onPress={handleStart}
+          />
+        </View>
+
+        {/* Recent Performance & Analytics (P1.5 — strictly from real sessions) */}
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
+          <Text className="font-headline text-headline-sm text-on-surface">
+            Recent Performance
+          </Text>
+
+          {sessions.length === 0 ? (
+            <Text className="font-body text-body-sm text-on-surface-variant">
+              Complete your first practice or quiz session to view real accuracy and progress
+              trends here.
+            </Text>
+          ) : (
+            <View className="gap-sm">
+              {sessions.slice(0, 3).map((sess) => (
+                <View
+                  key={sess.id}
+                  className="bg-pale-mint rounded-sm px-compact py-sm flex-row items-center justify-between"
+                >
+                  <View>
+                    <Text className="font-label-bold text-label-md text-on-surface">
+                      {DIFFICULTY_META[sess.difficulty].label} · {sess.correctAnswers}/
+                      {sess.totalQuestions} correct
+                    </Text>
+                    <Text className="font-body text-body-sm text-on-surface-variant">
+                      {formatRelativeTimestamp(sess.createdAt)}
+                    </Text>
+                  </View>
+                  <View className="px-compact py-minimal rounded-full bg-soft-mint">
+                    <Text
+                      className="font-label-bold text-label-sm text-on-soft-mint"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {Math.round(sess.accuracy)}%
+                    </Text>
+                  </View>
+                </View>
+              ))}
+
+              {analytics.confusedPatterns.length > 0 ? (
+                <View className="pt-sm border-t border-border gap-minimal">
+                  <Text className="font-label text-label-sm text-on-surface-variant">
+                    Needs Extra Practice
+                  </Text>
+                  {analytics.confusedPatterns.map((c) => (
+                    <Text key={c.patternId} className="font-body text-body-sm text-on-surface">
+                      • {c.patternName} ({c.missCount} {c.missCount === 1 ? 'miss' : 'misses'})
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          )}
+        </View>
+      </View>
+    </ScreenContainer>
+  );
+}
