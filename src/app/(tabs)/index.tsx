@@ -17,18 +17,18 @@ import {
   useNotificationEvents,
   useTranslationHistory,
 } from '@/hooks/useDataQueries';
-import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useDynamicGreeting } from '@/hooks/useDynamicGreeting';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
 import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { useTranslatorStore } from '@/store/translatorStore';
 import { Colors } from '@/theme/tokens';
-import { formatRelativeTimestamp, getGreetingByTime } from '@/utils/date';
+import { formatRelativeTimestamp } from '@/utils/date';
 
 export default function HomeScreen() {
   usePlaybackLifecycle();
   const router = useRouter();
-  const { isConnected } = useNetworkStatus();
+  const greeting = useDynamicGreeting();
   const startDraftFromHome = useTranslatorStore((s) => s.startDraftFromHome);
   const [draft, setDraft] = useState('');
   const [sampleIdx, setSampleIdx] = useState(0);
@@ -94,31 +94,14 @@ export default function HomeScreen() {
     <ScreenContainer bottomInsetPad={96}>
       <AppHeader
         showBrand
-        title={getGreetingByTime()}
+        title={greeting}
         subtitle="Feel the information around you."
         rightSlot={
-          <View className="flex-row items-center gap-sm">
-            <View
-              className={`px-compact py-minimal rounded-full border ${
-                isConnected
-                  ? 'bg-soft-mint border-border'
-                  : 'bg-soft-sky border-border'
-              }`}
-            >
-              <Text
-                className={`font-label text-label-xs ${
-                  isConnected ? 'text-on-soft-mint' : 'text-on-soft-sky'
-                }`}
-              >
-                {isConnected ? 'Ready' : 'Offline'}
-              </Text>
-            </View>
-            <IconButton
-              icon="person"
-              accessibilityLabel="Profile and Settings"
-              onPress={() => router.push('/profile')}
-            />
-          </View>
+          <IconButton
+            icon="person"
+            accessibilityLabel="Profile and Settings"
+            onPress={() => router.push('/profile')}
+          />
         }
       />
 
