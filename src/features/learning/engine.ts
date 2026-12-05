@@ -51,7 +51,20 @@ export interface OverallLearningAnalytics {
   totalSessions: number;
   masteredPatternIds: string[];
   overallAccuracy: number;
+  averageResponseTimeMs: number;
   confusedPatterns: { patternId: string; patternName: string; missCount: number }[];
+}
+
+export interface PerPatternStats {
+  patternId: string;
+  patternName: string;
+  category: PatternCategory;
+  attempts: number;
+  correctCount: number;
+  missCount: number;
+  accuracyPct: number;
+  averageResponseTimeMs: number;
+  weaknessScore: number;
 }
 
 function shuffleArray<T>(items: T[], rng: () => number = Math.random): T[] {
@@ -233,6 +246,12 @@ export function computeOverallAnalytics(
   const totalCorrect = sessions.reduce((s, x) => s + x.correctAnswers, 0);
   const overallAccuracy =
     totalQuestions > 0 ? Number(((totalCorrect / totalQuestions) * 100).toFixed(1)) : 0;
+  const averageResponseTimeMs =
+    answers.length > 0
+      ? Math.round(
+          answers.reduce((sum, a) => sum + Math.max(0, a.responseTimeMs), 0) / answers.length
+        )
+      : 0;
 
   const confusedPatterns = Array.from(missCounts.entries())
     .sort((a, b) => b[1] - a[1])
@@ -247,6 +266,181 @@ export function computeOverallAnalytics(
     totalSessions: sessions.length,
     masteredPatternIds: Array.from(masteredSet),
     overallAccuracy,
+    averageResponseTimeMs,
     confusedPatterns,
   };
+}
+
+/**
+ * Computes per-pattern mastery, accuracy, response time, and weakness priority
+ * strictly from recorded historical SQLite quiz/drill answers.
+ */
+export function computePerPatternStats(answers: LearningAnswerRecord[]): PerPatternStats[] {
+  const byPattern = new Map<
+    string,
+    {
+      patternName: string;
+      category: PatternCategory;
+      attempts: number;
+      correctCount: number;
+      missCount: number;
+      totalTimeMs: number;
+    }
+  >();
+
+  for (const ans of answers) {
+    const def = OFFICIAL_PATTERNS.find((p) => p.id === ans.patternId);
+    if (!def) continue;
+    const entry = byPattern.get(ans.patternId) ?? {
+      patternName: def.name,
+      category: def.category,
+      attempts: 0,
+      correctCount: 0,
+      missCount: 0,
+      totalTimeMs: 0,
+    };
+    entry.attempts += 1;
+    if (ans.isCorrect) entry.correctCount += 1;
+    else entry.missCount += 1;
+    entry.totalTimeMs += Math.max(0, ans.responseTimeMs);
+    byPattern.set(ans.patternId, entry);
+  }
+
+  return Array.from(byPattern.entries())
+    .map(([patternId, s]) => {
+      const accuracyPct = s.attempts > 0 ? Math.round((s.correctCount / s.attempts) * 100) : 0;
+      const averageResponseTimeMs =
+        s.attempts > 0 ? Math.round(s.totalTimeMs / s.attempts) : 0;
+      const latencyPenalty = Math.min(25, Math.max(0, (averageResponseTimeMs - 3000) / 300));
+      const missRate = s.attempts > 0 ? (s.missCount / s.attempts) * 100 : 0;
+      const weaknessScore = Number(
+        (missRate * 1.4 + s.missCount * 15 + latencyPenalty).toFixed(1)
+      );
+
+      return {
+        patternId,
+        patternName: s.patternName,
+        category: s.category,
+        attempts: s.attempts,
+        correctCount: s.correctCount,
+        missCount: s.missCount,
+        accuracyPct,
+        averageResponseTimeMs,
+        weaknessScore,
+      };
+    })
+    .sort((a, b) => b.weaknessScore - a.weaknessScore || a.accuracyPct - b.accuracyPct);
+}
+
+export function selectWeakPatterns(
+  answers: LearningAnswerRecord[],
+  limit = 6
+): PerPatternStats[] {
+  return computePerPatternStats(answers)
+    .filter((stat) => stat.missCount > 0 || stat.accuracyPct < 80 || stat.averageResponseTimeMs > 4500)
+    .slice(0, limit);
+}
+
+function buildQuestionFromPattern(
+  pattern: LibraryPattern,
+  difficulty: LearningDifficulty,
+  index: number,
+  prefix: string,
+  rng: () => number
+): QuizQuestion {
+  // Prefer same-category distractors first so learners practice real tactile discrimination
+  const sameCategory = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => p.id !== pattern.id && p.category === pattern.category),
+    rng
+  );
+  const otherCategory = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => p.id !== pattern.id && p.category !== pattern.category),
+    rng
+  );
+  const distractors = [...sameCategory, ...otherCategory]
+    .slice(0, 3)
+    .map((p) => p.name);
+
+  return {
+    questionId: `q_${prefix}_${difficulty}_${index + 1}_${pattern.id}`,
+    mode: difficulty,
+    pattern,
+    options: shuffleArray([pattern.name, ...distractors], rng),
+    correctAnswer: pattern.name,
+    expectedFields: {
+      eventType: pattern.semantic.eventType,
+      direction: pattern.semantic.direction,
+      urgency: pattern.semantic.urgency,
+    },
+  };
+}
+
+/**
+ * Generates targeted tactile recognition exercises prioritizing weak/slow patterns
+ * from past answers, then filling remaining slots with unpracticed patterns cleanly.
+ */
+export function generateAdaptiveDrillQuestions(
+  answers: LearningAnswerRecord[],
+  count = 6,
+  difficulty: LearningDifficulty = 'intermediate',
+  rng: () => number = Math.random
+): QuizQuestion[] {
+  const weakStats = selectWeakPatterns(answers, count);
+  const attemptedIds = new Set(answers.map((a) => a.patternId));
+
+  const selectedPatterns: LibraryPattern[] = [];
+  const usedIds = new Set<string>();
+
+  for (const stat of weakStats) {
+    if (selectedPatterns.length >= count) break;
+    const pat = OFFICIAL_PATTERNS.find((p) => p.id === stat.patternId);
+    if (pat && !usedIds.has(pat.id)) {
+      selectedPatterns.push(pat);
+      usedIds.add(pat.id);
+    }
+  }
+
+  const unpracticed = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => !attemptedIds.has(p.id) && !usedIds.has(p.id)),
+    rng
+  );
+  for (const pat of unpracticed) {
+    if (selectedPatterns.length >= count) break;
+    selectedPatterns.push(pat);
+    usedIds.add(pat.id);
+  }
+
+  const remaining = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => !usedIds.has(p.id)),
+    rng
+  );
+  for (const pat of remaining) {
+    if (selectedPatterns.length >= count) break;
+    selectedPatterns.push(pat);
+    usedIds.add(pat.id);
+  }
+
+  return selectedPatterns.map((pattern, index) =>
+    buildQuestionFromPattern(pattern, difficulty, index, 'adaptive', rng)
+  );
+}
+
+export function generateCategoryDrillQuestions(
+  categories: PatternCategory[],
+  count = 6,
+  difficulty: LearningDifficulty = 'intermediate',
+  rng: () => number = Math.random
+): QuizQuestion[] {
+  const matching = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => categories.includes(p.category)),
+    rng
+  );
+  const fallback = shuffleArray(
+    OFFICIAL_PATTERNS.filter((p) => !categories.includes(p.category)),
+    rng
+  );
+  const selected = [...matching, ...fallback].slice(0, Math.min(count, OFFICIAL_PATTERNS.length));
+  return selected.map((pattern, index) =>
+    buildQuestionFromPattern(pattern, difficulty, index, 'cat', rng)
+  );
 }

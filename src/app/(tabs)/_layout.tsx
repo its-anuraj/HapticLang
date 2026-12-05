@@ -15,7 +15,7 @@ function TabIcon({
   return (
     <View
       style={{
-        width: 56,
+        width: 48,
         height: 30,
         borderRadius: 15,
         alignItems: 'center',
@@ -49,18 +49,22 @@ export default function TabsLayout() {
           paddingBottom: bottomPad,
         },
         tabBarIconStyle: {
-          width: 64,
+          width: 48,
           height: 32,
           marginBottom: 2,
+        },
+        tabBarItemStyle: {
+          paddingHorizontal: 0,
         },
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.onSurfaceVariant,
         tabBarLabel: ({ focused, children }) => (
           <Text
+            numberOfLines={1}
             style={{
               fontFamily: FontFamilies.medium,
-              fontSize: 12,
-              lineHeight: 16,
+              fontSize: 10.5,
+              lineHeight: 14,
               color: focused ? Colors.primary : Colors.onSurfaceVariant,
             }}
           >
@@ -77,10 +81,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="create"
+        name="notifications"
         options={{
-          title: 'Create',
-          tabBarIcon: ({ focused }) => <TabIcon name="auto-awesome" focused={focused} />,
+          title: 'Notifications',
+          tabBarAccessibilityLabel: 'Notifications',
+          tabBarIcon: ({ focused }) => <TabIcon name="notifications" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -91,12 +96,21 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="history"
+        name="practice"
         options={{
-          title: 'History',
-          tabBarIcon: ({ focused }) => <TabIcon name="history" focused={focused} />,
+          title: 'Practice',
+          tabBarIcon: ({ focused }) => <TabIcon name="fitness-center" focused={focused} />,
         }}
       />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ focused }) => <TabIcon name="settings" focused={focused} />,
+        }}
+      />
+      <Tabs.Screen name="create" options={{ href: null }} />
+      <Tabs.Screen name="history" options={{ href: null }} />
     </Tabs>
   );
 }

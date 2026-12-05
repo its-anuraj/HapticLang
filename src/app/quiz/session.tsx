@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { EmptyState } from '@/components/feedback/FeedbackStates';
@@ -25,6 +25,7 @@ import {
 import { useLearningStats, useSaveLearningSessionMutation } from '@/hooks/useDataQueries';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
 import { ValidatedLearningAnswer } from '@/schemas/learning';
+import { speakAccessible, stopSpeech } from '@/services/voice/speechService';
 import { useLearningStore } from '@/store/learningStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { Colors } from '@/theme/tokens';
@@ -49,6 +50,7 @@ export default function QuizSessionScreen() {
 
   const {
     difficulty,
+    sessionLabel,
     questions,
     currentIndex,
     questionStartTimeMs,
@@ -123,9 +125,9 @@ export default function QuizSessionScreen() {
           <EmptyState
             icon="school"
             title="No active lesson or quiz"
-            description="Choose a difficulty level on the Learn tab to begin."
-            actionLabel="Go to Learn"
-            onAction={() => router.replace('/(tabs)/learn')}
+            description="Choose a practice quiz or adaptive drill on the Practice tab to begin."
+            actionLabel="Go to Practice"
+            onAction={() => router.replace('/(tabs)/practice')}
           />
         </View>
       </ScreenContainer>
@@ -138,13 +140,16 @@ export default function QuizSessionScreen() {
   const scoreCount = answers.filter((a) => a.isCorrect).length;
   const progressPct = Math.round(((currentIndex + (isAnswered ? 1 : 0)) / questions.length) * 100);
 
-  const handlePlayPattern = async () => {
-    if (isThisPlaying) {
+  const handlePlayPattern = async (slow = false) => {
+    if (isThisPlaying && !slow) {
       stopPlayback('stopped');
       return;
     }
     patchQuestionForm({ hasPlayedCurrent: true });
-    await playHapticSegments(question.pattern.id, question.pattern.segments);
+    await playHapticSegments(question.pattern.id, question.pattern.segments, {
+      source: 'learning',
+      speed: slow ? 'slow' : 'normal',
+    });
   };
 
   const handleSubmitBeginnerPracticed = () => {
@@ -184,6 +189,11 @@ export default function QuizSessionScreen() {
       },
       evalRes
     );
+    const spoken = evalRes.isCorrect
+      ? `Correct: ${evalRes.correctLabel}. ${evalRes.explanation}`
+      : `Incorrect: that was ${evalRes.correctLabel}. ${evalRes.explanation}`;
+    AccessibilityInfo.announceForAccessibility?.(spoken);
+    void speakAccessible(spoken, { force: false });
   };
 
   const handleSubmitAdvanced = () => {
@@ -207,12 +217,18 @@ export default function QuizSessionScreen() {
       },
       evalRes
     );
+    const spoken = evalRes.isCorrect
+      ? `Correct: ${evalRes.correctLabel}. ${evalRes.explanation}`
+      : `Incorrect: that was ${evalRes.correctLabel}. ${evalRes.explanation}`;
+    AccessibilityInfo.announceForAccessibility?.(spoken);
+    void speakAccessible(spoken, { force: false });
   };
 
   const handleNextOrFinish = async () => {
     if (saveSessionMutation.isPending) return;
     setSaveError(null);
     stopPlayback('idle');
+    void stopSpeech();
     const advanced = advanceQuestion();
     if (advanced) return;
 
@@ -242,16 +258,11 @@ export default function QuizSessionScreen() {
   return (
     <ScreenContainer bottomInsetPad={40}>
       <AppHeader
-        title={
-          difficulty === 'beginner'
-            ? 'Guided Study'
-            : difficulty === 'intermediate'
-              ? 'Recognition Quiz'
-              : 'Advanced Decoding'
-        }
+        title={sessionLabel}
         showBack
         onBack={() => {
           stopPlayback('idle');
+          void stopSpeech();
           router.back();
         }}
         badgeText={`${currentIndex + 1} / ${questions.length}`}
@@ -312,7 +323,14 @@ export default function QuizSessionScreen() {
                 label={isThisPlaying ? 'Stop Pattern' : hasPlayedCurrent ? 'Replay Pattern' : 'Play Pattern'}
                 icon={isThisPlaying ? 'stop' : 'vibration'}
                 tone="mint"
-                onPress={handlePlayPattern}
+                onPress={() => void handlePlayPattern(false)}
+              />
+
+              <SecondaryButton
+                label="Repeat Slower"
+                icon="slow-motion-video"
+                compact
+                onPress={() => void handlePlayPattern(true)}
               />
 
               {!isAnswered ? (
@@ -336,7 +354,14 @@ export default function QuizSessionScreen() {
                         : 'Play Unknown Pattern'
                   }
                   icon={isThisPlaying ? 'stop' : 'vibration'}
-                  onPress={handlePlayPattern}
+                  onPress={() => void handlePlayPattern(false)}
+                />
+                <SecondaryButton
+                  label="Feel Slower (0.75x)"
+                  icon="slow-motion-video"
+                  tone="mint"
+                  compact
+                  onPress={() => void handlePlayPattern(true)}
                 />
                 <Text className="font-body text-body-sm text-on-surface-variant text-center">
                   {hasPlayedCurrent

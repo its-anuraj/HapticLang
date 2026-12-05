@@ -8,7 +8,11 @@ import {
   lessonProgressRepository,
   notificationRepository,
 } from '@/database/repositories';
-import { computeOverallAnalytics } from '@/features/learning/engine';
+import {
+  computeOverallAnalytics,
+  computePerPatternStats,
+  selectWeakPatterns,
+} from '@/features/learning/engine';
 import { ValidatedLearningSession } from '@/schemas/learning';
 import { HapticSegment, PatternCategory } from '@/types/haptics';
 
@@ -99,6 +103,16 @@ export function useLearningStats() {
     [sessions, answers]
   );
 
+  const patternStats = useMemo(
+    () => computePerPatternStats(answers ?? []),
+    [answers]
+  );
+
+  const weakPatterns = useMemo(
+    () => selectWeakPatterns(answers ?? [], 5),
+    [answers]
+  );
+
   const refetchSessions = sessionsQuery.refetch;
   const refetchAnswers = answersQuery.refetch;
   const refetch = useCallback(async () => {
@@ -109,6 +123,8 @@ export function useLearningStats() {
     sessions: sessions ?? [],
     answers: answers ?? [],
     analytics,
+    patternStats,
+    weakPatterns,
     isLoading: sessionsQuery.isLoading || answersQuery.isLoading,
     refetch,
   };

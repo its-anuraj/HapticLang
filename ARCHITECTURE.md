@@ -25,10 +25,10 @@ HapticLang/
 │   │   ├── _layout.tsx              # Providers: Clerk (if configured), QueryClient, SQLite bootstrap, SafeArea
 │   │   ├── index.tsx                # Branded splash / onboarding gate
 │   │   ├── (onboarding)/            # welcome.tsx, permissions.tsx
-│   │   ├── (tabs)/                  # Bottom nav: index (Home), create, learn, history
+│   │   ├── (tabs)/                  # 5 primary tabs: index (Home), notifications, learn, practice, settings (+ hidden create, history)
 │   │   ├── translator/              # index.tsx, result.tsx
 │   │   ├── patterns/                # index.tsx, [patternId].tsx, custom/index.tsx, custom/editor.tsx
-│   │   ├── notifications.tsx        # Android notification access, app allowlist, local feed
+│   │   ├── notifications.tsx        # Deep route rendering NotificationsView
 │   │   ├── learn/[levelId].tsx      # Guided interactive 5-level lesson player & contrast drills
 │   │   ├── quiz/                    # index.tsx, session.tsx, results.tsx
 │   │   ├── profile/                 # index.tsx, settings.tsx, account.tsx

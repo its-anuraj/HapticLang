@@ -1,14 +1,20 @@
 import { create } from 'zustand';
+import { LearningAnswerRecord } from '@/database/repositories';
 import {
+  generateAdaptiveDrillQuestions,
+  generateCategoryDrillQuestions,
   generateQuizQuestions,
   QuizEvaluationResult,
   QuizQuestion,
   SessionMetrics,
 } from '@/features/learning/engine';
 import { LearningDifficulty, ValidatedLearningAnswer } from '@/schemas/learning';
+import { PatternCategory } from '@/types/haptics';
 
 interface LearningState {
   difficulty: LearningDifficulty;
+  sessionLabel: string;
+  isAdaptiveDrill: boolean;
   questions: QuizQuestion[];
   currentIndex: number;
   questionStartTimeMs: number;
@@ -19,6 +25,17 @@ interface LearningState {
   lastSessionId: string | null;
   setDifficulty: (difficulty: LearningDifficulty) => void;
   startNewSession: (difficulty: LearningDifficulty, count?: number) => void;
+  startAdaptiveDrillSession: (
+    pastAnswers: LearningAnswerRecord[],
+    count?: number,
+    difficulty?: LearningDifficulty
+  ) => void;
+  startCategoryDrillSession: (
+    categories: PatternCategory[],
+    label: string,
+    count?: number,
+    difficulty?: LearningDifficulty
+  ) => void;
   submitAnswer: (answer: ValidatedLearningAnswer, feedback: QuizEvaluationResult) => boolean;
   advanceQuestion: () => boolean;
   completeSession: (sessionId: string, metrics: SessionMetrics) => void;
@@ -27,6 +44,8 @@ interface LearningState {
 
 export const useLearningStore = create<LearningState>((set, get) => ({
   difficulty: 'beginner',
+  sessionLabel: 'Guided Study',
+  isAdaptiveDrill: false,
   questions: [],
   currentIndex: 0,
   questionStartTimeMs: Date.now(),
@@ -41,8 +60,52 @@ export const useLearningStore = create<LearningState>((set, get) => ({
   startNewSession: (difficulty, count = 6) => {
     const questions = generateQuizQuestions(difficulty, count);
     const now = Date.now();
+    const sessionLabel =
+      difficulty === 'beginner'
+        ? 'Guided Study'
+        : difficulty === 'intermediate'
+          ? 'Recognition Quiz'
+          : 'Advanced Decoding';
     set({
       difficulty,
+      sessionLabel,
+      isAdaptiveDrill: false,
+      questions,
+      currentIndex: 0,
+      questionStartTimeMs: now,
+      sessionStartTimeMs: now,
+      answers: [],
+      currentFeedback: null,
+      lastSessionMetrics: null,
+      lastSessionId: null,
+    });
+  },
+
+  startAdaptiveDrillSession: (pastAnswers, count = 6, difficulty = 'intermediate') => {
+    const questions = generateAdaptiveDrillQuestions(pastAnswers, count, difficulty);
+    const now = Date.now();
+    set({
+      difficulty,
+      sessionLabel: 'Adaptive Weak Drill',
+      isAdaptiveDrill: true,
+      questions,
+      currentIndex: 0,
+      questionStartTimeMs: now,
+      sessionStartTimeMs: now,
+      answers: [],
+      currentFeedback: null,
+      lastSessionMetrics: null,
+      lastSessionId: null,
+    });
+  },
+
+  startCategoryDrillSession: (categories, label, count = 6, difficulty = 'intermediate') => {
+    const questions = generateCategoryDrillQuestions(categories, count, difficulty);
+    const now = Date.now();
+    set({
+      difficulty,
+      sessionLabel: label,
+      isAdaptiveDrill: false,
       questions,
       currentIndex: 0,
       questionStartTimeMs: now,

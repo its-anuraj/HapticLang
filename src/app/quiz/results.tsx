@@ -6,12 +6,20 @@ import { EmptyState } from '@/components/feedback/FeedbackStates';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { useLearningStats } from '@/hooks/useDataQueries';
 import { useLearningStore } from '@/store/learningStore';
 import { Colors } from '@/theme/tokens';
 
 export default function QuizResultsScreen() {
   const router = useRouter();
-  const { difficulty, lastSessionMetrics, startNewSession } = useLearningStore();
+  const { answers } = useLearningStats();
+  const {
+    difficulty,
+    sessionLabel,
+    lastSessionMetrics,
+    startNewSession,
+    startAdaptiveDrillSession,
+  } = useLearningStore();
 
   if (!lastSessionMetrics) {
     return (
@@ -21,9 +29,9 @@ export default function QuizResultsScreen() {
           <EmptyState
             icon="analytics"
             title="No completed session yet"
-            description="Complete a learning session or quiz to view your real recorded accuracy and metrics."
-            actionLabel="Return to Learn"
-            onAction={() => router.replace('/(tabs)/learn')}
+            description="Complete a practice drill or quiz to view your real recorded accuracy and metrics."
+            actionLabel="Go to Practice"
+            onAction={() => router.replace('/(tabs)/practice')}
           />
         </View>
       </ScreenContainer>
@@ -37,12 +45,18 @@ export default function QuizResultsScreen() {
     router.replace('/quiz/session');
   };
 
+  const handleDrillMissed = () => {
+    startAdaptiveDrillSession(answers, Math.min(6, Math.max(4, m.incorrectAnswers + 2)), difficulty === 'advanced' ? 'advanced' : 'intermediate');
+    router.replace('/quiz/session');
+  };
+
   return (
     <ScreenContainer bottomInsetPad={40}>
       <AppHeader
-        title="Learning Results"
+        title="Practice Results"
+        subtitle={sessionLabel}
         showBack
-        onBack={() => router.replace('/(tabs)/learn')}
+        onBack={() => router.replace('/(tabs)/practice')}
         badgeText={difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}
         badgeTone="mint"
       />
@@ -145,9 +159,26 @@ export default function QuizResultsScreen() {
         </View>
 
         <View className="gap-sm">
-          <PrimaryButton label="Retry Session" icon="replay" onPress={handleRetry} />
+          {m.incorrectAnswers > 0 ? (
+            <PrimaryButton
+              label="Drill Weak Patterns Now"
+              icon="bolt"
+              onPress={handleDrillMissed}
+            />
+          ) : (
+            <PrimaryButton label="Practice Again" icon="replay" onPress={handleRetry} />
+          )}
+          {m.incorrectAnswers > 0 ? (
+            <SecondaryButton label="Retry Standard Session" icon="replay" onPress={handleRetry} />
+          ) : null}
           <SecondaryButton
-            label="Return to Learn"
+            label="Back to Practice Hub"
+            icon="fitness-center"
+            tone="mint"
+            onPress={() => router.replace('/(tabs)/practice')}
+          />
+          <SecondaryButton
+            label="Open Curriculum Lessons"
             icon="school"
             onPress={() => router.replace('/(tabs)/learn')}
           />

@@ -56,7 +56,7 @@ export default function HomeScreen() {
 
   const handleTranslateNavigate = () => {
     startDraftFromHome(draft.trim() || EXAMPLE_MESSAGES[0]);
-    router.push('/(tabs)/create');
+    router.push('/translator');
   };
 
   const handlePlayFavoriteOrPattern = async (id: string) => {
@@ -210,7 +210,7 @@ export default function HomeScreen() {
 
         {/* Live Android Notification Alerts */}
         <Pressable
-          onPress={() => router.push('/notifications')}
+          onPress={() => router.push('/(tabs)/notifications' as never)}
           accessibilityRole="button"
           accessibilityLabel="Open Android notification tactile alerts and monitored apps"
           className="bg-pure-white border border-border rounded-md p-standard gap-sm active:bg-pale-mint"
