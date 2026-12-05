@@ -42,7 +42,8 @@
       "expo-secure-store",
       "expo-font",
       "@clerk/expo",
-      "./plugins/withShortCxxPath.js"
+      "./plugins/withShortCxxPath.js",
+      "expo-speech-recognition"
     ],
     "experiments": {
       "typedRoutes": true

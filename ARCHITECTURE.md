@@ -49,7 +49,7 @@ HapticLang/
 │   │   ├── patterns/                # Search/filter hooks, custom pattern builder utilities
 │   │   ├── learning/                # Quiz generator, scoring, beginner/intermediate/advanced evaluators, analytics calculator
 │   │   ├── history/                 # Date grouping & history hooks
-│   │   ├── notifications/           # On-device classifier, 15s dedup processor & native bridge
+│   │   ├── notifications/           # Deterministic parser + state tracker, classifier, processor & VoiceNavigationCard
 │   │   └── profile/                 # Hardware diagnostics & preferences UI
 │   ├── hooks/                       # Network status, debounced search, haptic playback hook
 │   ├── schemas/                     # Shared Zod schemas (semantic, pattern, customPattern, learning, api, env)
@@ -57,7 +57,8 @@ HapticLang/
 │   │   ├── ai/                      # Replaceable AI translator client calling Supabase Edge Function
 │   │   ├── haptics/                 # Hardware capability probe & driver adapter
 │   │   ├── supabase/                # Typed Supabase client wired with Clerk JWT getter
-│   │   └── sync/                    # Outbox local-to-cloud synchronization engine
+│   │   ├── sync/                    # Outbox local-to-cloud synchronization engine
+│   │   └── voice/                   # expo-speech TTS feedback & push-to-talk deterministic voice commands
 │   ├── store/                       # Zustand stores (translatorStore, playbackStore, learningStore, editorStore, preferencesStore)
 │   ├── theme/                       # Design tokens derived from Stitch hapticlang_design_system.md
 │   ├── types/                       # Shared TypeScript domain interfaces

@@ -17,6 +17,7 @@ import { CategoryChip, ConfirmationModal, Toast } from '@/components/ui/Interact
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { STANDARD_SIGNALS } from '@/features/haptics/codebook/signals';
 import { playStandardSignal, stopPlayback } from '@/features/haptics/playback/coordinator';
+import { VoiceNavigationCard } from '@/features/notifications/components/VoiceNavigationCard';
 import {
   useClearNotificationEventsMutation,
   useNotificationEvents,
@@ -359,6 +360,9 @@ export default function NotificationsScreen() {
             />
           </View>
         </View>
+
+        {/* Voice Feedback & Push-to-Talk Nav Commands */}
+        <VoiceNavigationCard />
 
         {/* Monitored Apps Allowlist */}
         <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">

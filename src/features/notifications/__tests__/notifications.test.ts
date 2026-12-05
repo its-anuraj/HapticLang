@@ -100,7 +100,7 @@ describe('Phase 2 Notification Classifier', () => {
     expect(missed.signalId).not.toBe('CALL');
   });
 
-  it('enforces safe Phase 2 navigation rules without guessing directions on raw turns or negations', () => {
+  it('routes navigation cues through the strict deterministic Phase 3 direction, distance, and negation parser', () => {
     const turnHint = classifyIncomingNotification(
       buildRaw({
         packageName: 'com.google.android.apps.maps',
@@ -111,8 +111,10 @@ describe('Phase 2 Notification Classifier', () => {
       })
     );
     expect(turnHint.category).toBe('navigation');
-    // Phase 2 must NOT guess LEFT/RIGHT; uses non-directional UPCOMING until Phase 3 strict parser
-    expect(turnHint.signalId).toBe('UPCOMING');
+    expect(turnHint.signalId).toBe('LEFT');
+    expect(turnHint.navigation?.timingBand).toBe('upcoming');
+    expect(turnHint.navigation?.distanceMeters).toBe(200);
+    expect(turnHint.requiresFallback).toBe(false);
 
     const negated = classifyIncomingNotification(
       buildRaw({
@@ -327,7 +329,7 @@ describe('Phase 2 Notification Processor & Safety Workflow', () => {
         postTime: 10_000,
         receivedAtMs: 10_000,
       },
-      makeDeps({ playSignal: playSpy, announce: announceSpy })
+      makeDeps({ nowMs: () => 10_500, playSignal: playSpy, announce: announceSpy })
     );
 
     expect(res.outcome).toBe('processed');

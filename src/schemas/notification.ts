@@ -1,6 +1,42 @@
 import { z } from 'zod';
 import { STANDARD_SIGNAL_IDS } from '@/types/haptics';
 
+export const NAVIGATION_ACTION_IDS = [
+  'LEFT',
+  'RIGHT',
+  'STRAIGHT',
+  'KEEP_LEFT',
+  'KEEP_RIGHT',
+  'TURN_AROUND',
+  'STOP',
+  'ARRIVAL',
+  'REROUTING',
+  'NAV_CANCELLED',
+] as const;
+
+export type NavigationActionId = (typeof NAVIGATION_ACTION_IDS)[number];
+
+export const NAVIGATION_TIMING_BANDS = ['immediate', 'upcoming', 'far', 'none'] as const;
+
+export type NavigationTimingBand = (typeof NAVIGATION_TIMING_BANDS)[number];
+
+export const ParsedNavigationInstructionSchema = z.object({
+  isNavigationCue: z.boolean(),
+  negated: z.boolean(),
+  ambiguous: z.boolean(),
+  requiresFallback: z.boolean(),
+  action: z.enum(NAVIGATION_ACTION_IDS).nullable(),
+  timingBand: z.enum(NAVIGATION_TIMING_BANDS),
+  distanceMeters: z.number().nonnegative().nullable(),
+  distanceLabel: z.string().nullable(),
+  confidence: z.number().min(0).max(1),
+  reason: z.string().min(1),
+  normalizedText: z.string(),
+  recommendedTtlMs: z.number().int().positive(),
+});
+
+export type ParsedNavigationInstruction = z.infer<typeof ParsedNavigationInstructionSchema>;
+
 export const NOTIFICATION_CATEGORIES = [
   'navigation',
   'emergency',

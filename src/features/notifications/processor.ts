@@ -5,7 +5,13 @@ import {
   NotificationClassification,
 } from '@/features/notifications/classifier';
 import {
+  NavigationSequenceDecision,
+  NavigationStateTracker,
+  sharedNavigationTracker,
+} from '@/features/notifications/parser';
+import {
   getQueuedPlaybackCount,
+  playEnginePattern,
   playStandardSignal,
   stopPlayback,
 } from '@/features/haptics/playback/coordinator';
@@ -17,10 +23,11 @@ import {
   RawNotificationPayloadSchema,
   ValidatedRawNotification,
 } from '@/schemas/notification';
+import { speakAccessible } from '@/services/voice/speechService';
 import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
-import { PlaybackRequestOptions, StandardSignalId } from '@/types/haptics';
+import { HapticEnginePattern, PlaybackRequestOptions, StandardSignalId } from '@/types/haptics';
 import {
   drainPendingNativeNotifications,
   NativeMonitorConfigUpdate,
@@ -42,8 +49,11 @@ export interface NotificationProcessorDeps {
   saveEvent?: typeof notificationRepository.add;
   markDismissed?: typeof notificationRepository.markDismissedByKey;
   playSignal?: (signalId: StandardSignalId, options?: PlaybackRequestOptions) => Promise<boolean>;
+  playPattern?: (pattern: HapticEnginePattern, options?: PlaybackRequestOptions) => Promise<boolean>;
   stopHaptics?: (reason?: 'stopped' | 'idle') => void;
   announce?: (message: string) => void;
+  speak?: (message: string) => Promise<boolean> | void;
+  navTracker?: NavigationStateTracker;
   onInvalidateLog?: () => void;
 }
 
@@ -51,9 +61,11 @@ export interface ProcessNotificationResult {
   outcome:
     | 'processed'
     | 'deduplicated'
+    | 'suppressed_navigation'
     | 'invalid_payload'
     | 'ignored_summary'
     | 'background_imported';
+  navigationDecision?: NavigationSequenceDecision['decision'];
   classification?: NotificationClassification;
   deliveryStatus?: NotificationDeliveryStatus;
   record?: NotificationEventRecord;
@@ -62,6 +74,7 @@ export interface ProcessNotificationResult {
 export function resetNotificationProcessorState(): void {
   recentNotificationMap.clear();
   activeAlertKeys.clear();
+  sharedNavigationTracker.reset();
 }
 
 function buildDedupFingerprint(raw: ValidatedRawNotification, c: NotificationClassification): string {
@@ -153,10 +166,16 @@ export async function processIncomingNotification(
   }
 
   const now = deps.nowMs?.() ?? Date.now();
+  const isNavCategory = classification.category === 'navigation' && Boolean(classification.navigation);
   const fingerprint = buildDedupFingerprint(raw, classification);
   const previousSeenAt = recentNotificationMap.get(fingerprint);
 
-  if (!raw.handledInBackground && previousSeenAt !== undefined && now - previousSeenAt < DEDUP_WINDOW_MS) {
+  if (
+    !raw.handledInBackground &&
+    !isNavCategory &&
+    previousSeenAt !== undefined &&
+    now - previousSeenAt < DEDUP_WINDOW_MS
+  ) {
     return {
       outcome: 'deduplicated',
       classification,
@@ -169,7 +188,11 @@ export async function processIncomingNotification(
 
   const saveEvent = deps.saveEvent ?? ((entry) => notificationRepository.add(entry));
   const playSignal = deps.playSignal ?? playStandardSignal;
+  const playPatternFn = deps.playPattern ?? playEnginePattern;
+  const stopHapticsFn = deps.stopHaptics ?? stopPlayback;
   const announce = deps.announce ?? defaultAnnounce;
+  const speak = deps.speak ?? ((text) => speakAccessible(text, { force: false }));
+  const navTracker = deps.navTracker ?? sharedNavigationTracker;
   const receivedAt = new Date(
     raw.receivedAtMs > 0 ? raw.receivedAtMs : raw.postTime > 0 ? raw.postTime : now
   ).toISOString();
@@ -199,10 +222,60 @@ export async function processIncomingNotification(
   }
 
   let deliveryStatus: NotificationDeliveryStatus;
+  let navigationDecision: NavigationSequenceDecision['decision'] | undefined;
+  let spokenMessage = classification.accessibleSummary;
 
-  if (!classification.signalId || classification.requiresFallback) {
+  if (isNavCategory && classification.navigation) {
+    const navTimestampMs =
+      raw.receivedAtMs > 0 ? raw.receivedAtMs : raw.postTime > 0 ? raw.postTime : now;
+    const seq = navTracker.evaluate(classification.navigation, {
+      postTimeMs: navTimestampMs,
+      nowMs: now,
+    });
+    navigationDecision = seq.decision;
+
+    if (seq.decision === 'fallback_abort') {
+      if (seq.shouldCancelActivePlayback) {
+        stopHapticsFn('stopped');
+      }
+      deliveryStatus = 'fallback_uncertain';
+      announce(classification.accessibleSummary);
+      await speak(classification.accessibleSummary);
+    } else if (seq.decision === 'emit') {
+      if (seq.shouldCancelActivePlayback) {
+        stopHapticsFn('stopped');
+      }
+      activeAlertKeys.set(raw.notificationKey, { category: 'navigation' });
+      const played = await playPatternFn(seq.pattern, {
+        source: 'notification',
+        priority: seq.pattern.priority,
+        isEmergency: false,
+      });
+
+      if (played) {
+        deliveryStatus = 'played';
+        spokenMessage = seq.pattern.description;
+        announce(spokenMessage);
+        await speak(spokenMessage);
+      } else {
+        deliveryStatus = inferNonPlayedDeliveryStatus();
+        if (deliveryStatus === 'fallback_uncertain') {
+          announce(classification.accessibleSummary);
+          await speak(classification.accessibleSummary);
+        }
+      }
+    } else {
+      return {
+        outcome: 'suppressed_navigation',
+        navigationDecision: seq.decision,
+        classification,
+        deliveryStatus: 'deduplicated',
+      };
+    }
+  } else if (!classification.signalId || classification.requiresFallback) {
     deliveryStatus = 'fallback_uncertain';
     announce(classification.accessibleSummary);
+    await speak(classification.accessibleSummary);
   } else {
     if (classification.category === 'incoming_call' || classification.category === 'emergency') {
       activeAlertKeys.set(raw.notificationKey, { category: classification.category });
@@ -217,10 +290,12 @@ export async function processIncomingNotification(
     if (played) {
       deliveryStatus = 'played';
       announce(classification.accessibleSummary);
+      await speak(classification.accessibleSummary);
     } else {
       deliveryStatus = inferNonPlayedDeliveryStatus();
       if (deliveryStatus === 'fallback_uncertain') {
         announce(classification.accessibleSummary);
+        await speak(classification.accessibleSummary);
       }
     }
   }
@@ -235,7 +310,7 @@ export async function processIncomingNotification(
     signalId: classification.signalId,
     confidence: classification.confidence,
     deliveryStatus,
-    accessibleSummary: classification.accessibleSummary,
+    accessibleSummary: spokenMessage,
     receivedAt,
   });
 
@@ -243,6 +318,7 @@ export async function processIncomingNotification(
 
   return {
     outcome: 'processed',
+    navigationDecision,
     classification,
     deliveryStatus,
     record,
@@ -250,7 +326,7 @@ export async function processIncomingNotification(
 }
 
 /**
- * Stops active call/emergency tactile playback if an ongoing alert is dismissed/answered,
+ * Stops active call/emergency/navigation tactile playback if an ongoing alert is dismissed/ended,
  * and marks any matching stored event rows as dismissed.
  */
 export async function handleNotificationRemoved(
@@ -265,10 +341,15 @@ export async function handleNotificationRemoved(
   if (
     tracked?.category === 'incoming_call' ||
     tracked?.category === 'emergency' ||
+    tracked?.category === 'navigation' ||
     categoryLower === 'call' ||
-    categoryLower === 'alarm'
+    categoryLower === 'alarm' ||
+    categoryLower === 'navigation'
   ) {
     (deps.stopHaptics ?? stopPlayback)('stopped');
+    if (tracked?.category === 'navigation' || categoryLower === 'navigation') {
+      (deps.navTracker ?? sharedNavigationTracker).reset();
+    }
   }
   activeAlertKeys.delete(removed.notificationKey);
 

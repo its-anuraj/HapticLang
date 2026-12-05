@@ -14,6 +14,7 @@ export interface UserPreferencesState {
   emergencyOverrideQuietHours: boolean;
   preferredDifficulty: LearningDifficulty;
   soundFeedbackEnabled: boolean;
+  speechFeedbackEnabled: boolean;
   reducedMotion: boolean;
   hapticPreviewEnabled: boolean;
   onboardingCompleted: boolean;
@@ -35,6 +36,7 @@ const DEFAULT_PREFS = {
   emergencyOverrideQuietHours: true,
   preferredDifficulty: 'beginner' as LearningDifficulty,
   soundFeedbackEnabled: false,
+  speechFeedbackEnabled: false,
   reducedMotion: false,
   hapticPreviewEnabled: true,
   onboardingCompleted: false,
@@ -111,6 +113,7 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
         patch.emergencyOverrideQuietHours ?? current.emergencyOverrideQuietHours,
       preferredDifficulty: patch.preferredDifficulty ?? current.preferredDifficulty,
       soundFeedbackEnabled: patch.soundFeedbackEnabled ?? current.soundFeedbackEnabled,
+      speechFeedbackEnabled: patch.speechFeedbackEnabled ?? current.speechFeedbackEnabled,
       reducedMotion: patch.reducedMotion ?? current.reducedMotion,
       hapticPreviewEnabled: patch.hapticPreviewEnabled ?? current.hapticPreviewEnabled,
       onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,

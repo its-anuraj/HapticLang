@@ -1,4 +1,9 @@
-import { NotificationCategory, ValidatedRawNotification } from '@/schemas/notification';
+import { parseNavigationInstruction } from '@/features/notifications/parser';
+import {
+  NotificationCategory,
+  ParsedNavigationInstruction,
+  ValidatedRawNotification,
+} from '@/schemas/notification';
 import {
   PLAYBACK_PRIORITY,
   PlaybackPriority,
@@ -16,6 +21,7 @@ export interface NotificationClassification {
   normalizedTitle: string;
   normalizedBody: string;
   accessibleSummary: string;
+  navigation?: ParsedNavigationInstruction | null;
 }
 
 const NAVIGATION_PACKAGES = new Set([
@@ -56,10 +62,6 @@ const CALENDAR_PACKAGES = new Set([
 
 export function normalizeNotificationText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim();
-}
-
-function hasNegationCue(text: string): boolean {
-  return /\b(do not|don't|dont|avoid|never|cancel(?:led)?|stop)\b/i.test(text);
 }
 
 /**
@@ -121,78 +123,50 @@ export function classifyIncomingNotification(
     };
   }
 
-  // 3. Navigation Updates (Phase 2 safe non-directional gating; Phase 3 adds strict directional parsing)
+  // 3. Navigation Updates (Phase 3 deterministic direction, distance, negation & safety parser)
+  const navParsed = parseNavigationInstruction(`${normalizedTitle} ${normalizedBody}`.trim());
   const isNavSource =
     androidCat === 'navigation' ||
     NAVIGATION_PACKAGES.has(pkg) ||
     pkg.includes('maps') ||
-    /\b(rerouting|recalculating route|destination reached|you have arrived|navigation ended)\b/.test(
-      combined
-    );
+    (navParsed.isNavigationCue && (navParsed.action !== null || navParsed.negated || navParsed.ambiguous));
 
   if (isNavSource) {
-    if (/\b(you have arrived|arrived at|destination reached)\b/.test(combined)) {
+    if (navParsed.requiresFallback || !navParsed.action) {
       return {
         category: 'navigation',
-        signalId: 'ARRIVAL',
-        priority: PLAYBACK_PRIORITY.NAVIGATION_CALL,
-        confidence: 0.92,
+        signalId: null,
+        priority: PLAYBACK_PRIORITY.URGENT_NAVIGATION,
+        confidence: navParsed.confidence,
         isEmergency: false,
-        requiresFallback: false,
-        reason: 'Destination arrival detected from navigation notification.',
+        requiresFallback: true,
+        reason: navParsed.reason,
         normalizedTitle,
         normalizedBody,
-        accessibleSummary: `${raw.appName}: Destination reached. ${normalizedTitle}`.trim(),
+        accessibleSummary: `${raw.appName} navigation alert: ${normalizedTitle} ${normalizedBody}`.trim(),
+        navigation: navParsed,
       };
     }
 
-    if (/\b(rerouting|recalculating)\b/.test(combined)) {
-      return {
-        category: 'navigation',
-        signalId: 'REROUTING',
-        priority: PLAYBACK_PRIORITY.NAVIGATION_CALL,
-        confidence: 0.9,
-        isEmergency: false,
-        requiresFallback: false,
-        reason: 'Route recalculation detected.',
-        normalizedTitle,
-        normalizedBody,
-        accessibleSummary: `${raw.appName}: Route is recalculating.`,
-      };
-    }
+    const navPriority =
+      navParsed.action === 'NAV_CANCELLED'
+        ? PLAYBACK_PRIORITY.MESSAGE_REMINDER
+        : navParsed.timingBand === 'immediate' || navParsed.action === 'STOP'
+          ? PLAYBACK_PRIORITY.URGENT_NAVIGATION
+          : PLAYBACK_PRIORITY.NAVIGATION_CALL;
 
-    if (/\b(navigation ended|exit navigation|route cancelled|trip ended)\b/.test(combined)) {
-      return {
-        category: 'navigation',
-        signalId: 'NAV_CANCELLED',
-        priority: PLAYBACK_PRIORITY.MESSAGE_REMINDER,
-        confidence: 0.9,
-        isEmergency: false,
-        requiresFallback: false,
-        reason: 'Navigation session stopped or cancelled.',
-        normalizedTitle,
-        normalizedBody,
-        accessibleSummary: `${raw.appName}: Navigation ended.`,
-      };
-    }
-
-    // Safety rule: never guess LEFT/RIGHT directional vibrations in Phase 2
-    // Wait until Phase 3 strict directional + negation + distance parser handles turn cues,
-    // or fall back safely to TalkBack announcement when ambiguous/negated.
-    const negated = hasNegationCue(combined);
     return {
       category: 'navigation',
-      signalId: negated ? null : 'UPCOMING',
-      priority: PLAYBACK_PRIORITY.NAVIGATION_CALL,
-      confidence: negated ? 0.45 : 0.72,
+      signalId: navParsed.action,
+      priority: navPriority,
+      confidence: navParsed.confidence,
       isEmergency: false,
-      requiresFallback: negated,
-      reason: negated
-        ? 'Negation phrase detected; directional vibration withheld for safety.'
-        : 'Navigation update queued with safe non-directional upcoming cue.',
+      requiresFallback: false,
+      reason: navParsed.reason,
       normalizedTitle,
       normalizedBody,
-      accessibleSummary: `${raw.appName} navigation update: ${normalizedTitle} ${normalizedBody}`.trim(),
+      accessibleSummary: `${raw.appName}: ${navParsed.normalizedText}`.trim(),
+      navigation: navParsed,
     };
   }
 
