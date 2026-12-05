@@ -16,3 +16,14 @@ Status legend: `Not Started` | `In Progress` | `Implemented` | `Tested` | `Verif
 | 8 | Local SQLite Persistence, Custom Patterns & History | Verified | Tested in Jest and verified end-to-end on Android APK |
 | 9 | Clerk Auth, Supabase RLS & Cloud Sync | Implemented & Unit-Tested | SQL migrations + RLS + Edge Functions + `@clerk/expo` screens ready; live cloud sync requires `.env` Clerk/Supabase credentials |
 | 10 | QA Suite, Android APK Build & Verification | Verified | `tsc --noEmit`, 7 Jest suites (37 tests), and universal `app-release.apk` verified |
+
+## Accessibility Roadmap Expansion (Phases 0–8)
+
+| Phase | Scope | Status | Notes |
+| --- | --- | --- | --- |
+| Phase 0 | Complete Codebase & Native Android Audit + Plan | Verified | Completed audit of React Native app, Kotlin module, ADB/AVD state, and accessibility baseline |
+| Phase 1 | Centralized Haptic Engine & 21-Signal Library | Tested | Added `signals.ts`, `hapticEngine.ts`, priority queue, speed/repetition/Quiet Hours settings, Kotlin safety guards, and 27 collision-free library patterns (unit-tested; real physical device vibration verification scheduled in Phase 8) |
+| Phase 2 | Android `NotificationListenerService` & App Filter | Tested | Added native Kotlin `HapticNotificationListenerService` module (`modules/haptic-notifications`), allowlist picker, battery optimization check, 15s deduplication, background Vibrator fallback + JS pending drain, SQLite notification log, and Notifications screen (unit-tested; real physical device live OS notifications scheduled once user attaches phone) |
+| Phase 3 | Deterministic Navigation & Notification Parser + Voice | Not Started | Planned after Phase 2 |
+| Phase 4–5 | 5-Level Learning Center & Adaptive Practice | Not Started | Planned after Phase 3 |
+| Phase 6–8 | Full Accessibility Hub, Integration & Device QA | Not Started | Planned after Phase 5 |

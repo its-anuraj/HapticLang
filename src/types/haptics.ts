@@ -90,6 +90,9 @@ export interface LibraryPattern {
   category: PatternCategory;
   meaning: string;
   description: string;
+  accessibleDescription?: string;
+  signalId?: StandardSignalId;
+  priority?: PlaybackPriority;
   semantic: SemanticMeaning;
   codebookVersion: string;
   segments: HapticSegment[];
@@ -118,3 +121,79 @@ export type PlaybackStatus =
   | 'stopped'
   | 'unsupported'
   | 'error';
+
+export type PatternSpeed = 'slow' | 'normal' | 'fast';
+
+/**
+ * Priority tiers prevent low-priority notifications from interrupting
+ * active turn-by-turn navigation or emergency alerts.
+ */
+export type PlaybackPriority = 1 | 2 | 3 | 4 | 5;
+
+export const PLAYBACK_PRIORITY = {
+  GENERAL: 1 as PlaybackPriority,
+  MESSAGE_REMINDER: 2 as PlaybackPriority,
+  NAVIGATION_CALL: 3 as PlaybackPriority,
+  URGENT_NAVIGATION: 4 as PlaybackPriority,
+  EMERGENCY: 5 as PlaybackPriority,
+} as const;
+
+export const STANDARD_SIGNAL_IDS = [
+  'LEFT',
+  'RIGHT',
+  'STRAIGHT',
+  'KEEP_LEFT',
+  'KEEP_RIGHT',
+  'TURN_AROUND',
+  'STOP',
+  'ARRIVAL',
+  'REROUTING',
+  'NAV_CANCELLED',
+  'IMMEDIATE',
+  'UPCOMING',
+  'DISTANCE_FAR',
+  'CONFIRMATION',
+  'CALL',
+  'MESSAGE',
+  'IMPORTANT_MESSAGE',
+  'REMINDER',
+  'GENERAL_NOTIFICATION',
+  'DANGER',
+  'EMERGENCY',
+] as const;
+
+export type StandardSignalId = (typeof STANDARD_SIGNAL_IDS)[number];
+
+export interface HapticEnginePattern {
+  patternId: string;
+  signalId?: StandardSignalId;
+  codebookVersion: string;
+  name: string;
+  category: PatternCategory;
+  semantic: SemanticMeaning;
+  description: string;
+  accessibleDescription: string;
+  pulseSequenceText: string;
+  segments: HapticSegment[];
+  pulseCount: number;
+  pauseCount: number;
+  pulseDurationsMs: number[];
+  pauseDurationsMs: number[];
+  totalDurationMs: number;
+  baseIntensity: number;
+  urgency: Urgency;
+  priority: PlaybackPriority;
+  repetition: number;
+  playable: boolean;
+  reason?: 'UNSUPPORTED_MEANING';
+}
+
+export interface PlaybackRequestOptions {
+  soundFeedback?: boolean;
+  repeatCount?: number;
+  speed?: PatternSpeed;
+  priority?: PlaybackPriority;
+  source?: 'user' | 'notification' | 'navigation' | 'learning';
+  isEmergency?: boolean;
+  bypassQuietHours?: boolean;
+}

@@ -1,5 +1,9 @@
 import { encodeSemanticMeaning, getNavigationIconName } from '@/features/haptics/engine/encoder';
-import { LibraryPattern, PatternCategory, SemanticMeaning } from '@/types/haptics';
+import {
+  describeSegmentsForAccessibility,
+  encodeStandardSignal,
+} from '@/features/haptics/engine/hapticEngine';
+import { LibraryPattern, PatternCategory, SemanticMeaning, StandardSignalId } from '@/types/haptics';
 
 interface OfficialSeedDefinition {
   id: string;
@@ -7,6 +11,7 @@ interface OfficialSeedDefinition {
   category: PatternCategory;
   meaning: string;
   semantic: SemanticMeaning;
+  signalId?: StandardSignalId;
 }
 
 const OFFICIAL_SEEDS: OfficialSeedDefinition[] = [
@@ -101,9 +106,143 @@ const OFFICIAL_SEEDS: OfficialSeedDefinition[] = [
     meaning: 'Single calm confirmation pulse.',
     semantic: { eventType: 'task_complete', direction: 'none', urgency: 'normal', distance: 'unknown' },
   },
+  // Expanded Phase 1 Standardized Communication Signals
+  {
+    id: 'official_keep_left',
+    name: 'Keep Left',
+    category: 'Navigation',
+    meaning: 'Rising subtle triple step — stay left on your route.',
+    semantic: { eventType: 'navigation', direction: 'left', urgency: 'low', distance: 'unknown' },
+    signalId: 'KEEP_LEFT',
+  },
+  {
+    id: 'official_keep_right',
+    name: 'Keep Right',
+    category: 'Navigation',
+    meaning: 'Falling subtle triple step — stay right on your route.',
+    semantic: { eventType: 'navigation', direction: 'right', urgency: 'low', distance: 'unknown' },
+    signalId: 'KEEP_RIGHT',
+  },
+  {
+    id: 'official_turn_around',
+    name: 'Turn Around',
+    category: 'Navigation',
+    meaning: 'Long pull-back anchor into two steady beats — make a safe U-turn.',
+    semantic: { eventType: 'navigation', direction: 'backward', urgency: 'normal', distance: 'unknown' },
+    signalId: 'TURN_AROUND',
+  },
+  {
+    id: 'official_stop',
+    name: 'Stop Immediately',
+    category: 'Safety',
+    meaning: 'Firm heavy double pulse locking into a sustained stop hold.',
+    semantic: { eventType: 'warning', direction: 'none', urgency: 'high', distance: 'near' },
+    signalId: 'STOP',
+  },
+  {
+    id: 'official_destination_arrival',
+    name: 'Destination Reached',
+    category: 'Navigation',
+    meaning: 'Warm ascending hold followed by quick arrival ticks.',
+    semantic: { eventType: 'navigation', direction: 'none', urgency: 'normal', distance: 'near' },
+    signalId: 'ARRIVAL',
+  },
+  {
+    id: 'official_rerouting',
+    name: 'Route Recalculating',
+    category: 'Navigation',
+    meaning: 'Alternating wave signal — route is changing ahead.',
+    semantic: { eventType: 'navigation', direction: 'unknown', urgency: 'normal', distance: 'unknown' },
+    signalId: 'REROUTING',
+  },
+  {
+    id: 'official_nav_cancelled',
+    name: 'Navigation Ended',
+    category: 'Navigation',
+    meaning: 'Stepping-down taper indicating guidance has stopped.',
+    semantic: { eventType: 'task_complete', direction: 'none', urgency: 'low', distance: 'unknown' },
+    signalId: 'NAV_CANCELLED',
+  },
+  {
+    id: 'official_immediate_timing',
+    name: 'Immediate Cue (Now)',
+    category: 'Actions',
+    meaning: 'Two fast ticks locking into a decisive pulse — act right now.',
+    semantic: { eventType: 'warning', direction: 'none', urgency: 'high', distance: 'near' },
+    signalId: 'IMMEDIATE',
+  },
+  {
+    id: 'official_upcoming_timing',
+    name: 'Upcoming Cue',
+    category: 'Navigation',
+    meaning: 'Balanced double tap indicating an upcoming turn or action.',
+    semantic: { eventType: 'navigation', direction: 'forward', urgency: 'normal', distance: 'medium' },
+    signalId: 'UPCOMING',
+  },
+  {
+    id: 'official_distance_far',
+    name: 'Far Distance Echo',
+    category: 'Navigation',
+    meaning: 'Soft calm long echo indicating target is still far away.',
+    semantic: { eventType: 'navigation', direction: 'forward', urgency: 'low', distance: 'far' },
+    signalId: 'DISTANCE_FAR',
+  },
+  {
+    id: 'official_incoming_call',
+    name: 'Incoming Call',
+    category: 'Notifications',
+    meaning: 'Repeating double-ring rhythm — someone is calling you.',
+    semantic: { eventType: 'notification', direction: 'none', urgency: 'high', distance: 'unknown' },
+    signalId: 'CALL',
+  },
+  {
+    id: 'official_message_received',
+    name: 'Message Received',
+    category: 'Notifications',
+    meaning: 'Gentle knock-then-hold cadence for SMS or chat messages.',
+    semantic: { eventType: 'notification', direction: 'none', urgency: 'normal', distance: 'unknown' },
+    signalId: 'MESSAGE',
+  },
+  {
+    id: 'official_important_message',
+    name: 'Important Message',
+    category: 'Notifications',
+    meaning: 'Crisp double attention knock followed by message pulse.',
+    semantic: { eventType: 'notification', direction: 'none', urgency: 'high', distance: 'unknown' },
+    signalId: 'IMPORTANT_MESSAGE',
+  },
+  {
+    id: 'official_reminder_alert',
+    name: 'Reminder',
+    category: 'Notifications',
+    meaning: 'Two calm spaced taps ending in a gentle chime hold.',
+    semantic: { eventType: 'notification', direction: 'none', urgency: 'normal', distance: 'unknown' },
+    signalId: 'REMINDER',
+  },
 ];
 
 export const OFFICIAL_PATTERNS: LibraryPattern[] = OFFICIAL_SEEDS.map((seed) => {
+  if (seed.signalId) {
+    const enginePattern = encodeStandardSignal(seed.signalId);
+    return {
+      id: seed.id,
+      name: seed.name,
+      category: seed.category,
+      meaning: seed.meaning,
+      description: enginePattern.description,
+      accessibleDescription: enginePattern.accessibleDescription,
+      signalId: seed.signalId,
+      priority: enginePattern.priority,
+      semantic: seed.semantic,
+      codebookVersion: enginePattern.codebookVersion,
+      segments: enginePattern.segments,
+      totalDurationMs: enginePattern.totalDurationMs,
+      pulseSequenceText: enginePattern.pulseSequenceText,
+      isCustom: false,
+      iconName: getNavigationIconName(seed.semantic),
+    };
+  }
+
   const encoded = encodeSemanticMeaning(seed.semantic);
   return {
     id: seed.id,
@@ -111,6 +250,7 @@ export const OFFICIAL_PATTERNS: LibraryPattern[] = OFFICIAL_SEEDS.map((seed) => 
     category: seed.category,
     meaning: seed.meaning,
     description: encoded.description,
+    accessibleDescription: describeSegmentsForAccessibility(encoded.segments, seed.meaning),
     semantic: seed.semantic,
     codebookVersion: encoded.codebookVersion,
     segments: encoded.segments,

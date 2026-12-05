@@ -15,7 +15,8 @@
 ```
 HapticLang/
 ├── modules/
-│   └── haptic-waveform/             # Local Expo Kotlin module (VibratorManager + VibrationEffect)
+│   ├── haptic-waveform/             # Local Expo Kotlin module (VibratorManager + VibrationEffect)
+│   └── haptic-notifications/        # Local Expo Kotlin module (NotificationListenerService + allowlist + background fallback)
 ├── supabase/
 │   ├── migrations/                  # PostgreSQL schema + RLS policies + triggers
 │   └── functions/                   # Edge Functions: translate-message, sync-user-data, save-learning-session
@@ -27,6 +28,7 @@ HapticLang/
 │   │   ├── (tabs)/                  # Bottom nav: index (Home), create, learn, history
 │   │   ├── translator/              # index.tsx, result.tsx
 │   │   ├── patterns/                # index.tsx, [patternId].tsx, custom/index.tsx, custom/editor.tsx
+│   │   ├── notifications.tsx        # Android notification access, app allowlist, local feed
 │   │   ├── quiz/                    # index.tsx, session.tsx, results.tsx
 │   │   ├── profile/                 # index.tsx, settings.tsx, account.tsx
 │   │   └── auth/                    # sign-in.tsx, sign-up.tsx
@@ -47,6 +49,7 @@ HapticLang/
 │   │   ├── patterns/                # Search/filter hooks, custom pattern builder utilities
 │   │   ├── learning/                # Quiz generator, scoring, beginner/intermediate/advanced evaluators, analytics calculator
 │   │   ├── history/                 # Date grouping & history hooks
+│   │   ├── notifications/           # On-device classifier, 15s dedup processor & native bridge
 │   │   └── profile/                 # Hardware diagnostics & preferences UI
 │   ├── hooks/                       # Network status, debounced search, haptic playback hook
 │   ├── schemas/                     # Shared Zod schemas (semantic, pattern, customPattern, learning, api, env)

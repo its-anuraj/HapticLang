@@ -5,6 +5,7 @@ import {
   favoritesRepository,
   historyRepository,
   learningRepository,
+  notificationRepository,
 } from '@/database/repositories';
 import { computeOverallAnalytics } from '@/features/learning/engine';
 import { ValidatedLearningSession } from '@/schemas/learning';
@@ -16,7 +17,25 @@ export const QueryKeys = {
   favorites: ['local', 'favorites'] as const,
   learningSessions: ['local', 'learningSessions'] as const,
   learningAnswers: ['local', 'learningAnswers'] as const,
+  notifications: ['local', 'notifications'] as const,
 };
+
+export function useNotificationEvents(limit = 80) {
+  return useQuery({
+    queryKey: QueryKeys.notifications,
+    queryFn: () => notificationRepository.list(limit),
+  });
+}
+
+export function useClearNotificationEventsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => notificationRepository.clearAll(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.notifications });
+    },
+  });
+}
 
 export function useTranslationHistory() {
   return useQuery({

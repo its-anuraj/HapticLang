@@ -14,10 +14,12 @@ import {
   useCustomPatterns,
   useFavoritePatternIds,
   useLearningStats,
+  useNotificationEvents,
   useTranslationHistory,
 } from '@/hooks/useDataQueries';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
+import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { useTranslatorStore } from '@/store/translatorStore';
 import { Colors } from '@/theme/tokens';
@@ -33,10 +35,12 @@ export default function HomeScreen() {
 
   const playbackStatus = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
+  const notificationStatus = useNotificationStore((s) => s.status);
 
   const { data: history = [] } = useTranslationHistory();
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
+  const { data: notificationEvents = [] } = useNotificationEvents(5);
   const { analytics } = useLearningStats();
 
   const favoritePatterns = useMemo(() => {
@@ -203,6 +207,65 @@ export default function HomeScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Live Android Notification Alerts */}
+        <Pressable
+          onPress={() => router.push('/notifications')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Android notification tactile alerts and monitored apps"
+          className="bg-pure-white border border-border rounded-md p-standard gap-sm active:bg-pale-mint"
+        >
+          <View className="flex-row items-center justify-between gap-compact">
+            <View className="flex-row items-center gap-compact flex-1">
+              <View className="w-10 h-10 rounded-sm bg-soft-mint items-center justify-center">
+                <MaterialIcons
+                  name={
+                    notificationStatus.supported && notificationStatus.permissionGranted
+                      ? 'notifications-active'
+                      : 'notifications'
+                  }
+                  size={20}
+                  color={Colors.primary}
+                />
+              </View>
+              <View className="flex-1">
+                <Text className="font-headline text-headline-sm text-on-surface">
+                  Notification Alerts
+                </Text>
+                <Text className="font-body text-body-sm text-on-surface-variant" numberOfLines={2}>
+                  {!notificationStatus.supported
+                    ? 'Configure on-device alert rules and view notification history.'
+                    : !notificationStatus.permissionGranted
+                      ? 'Grant Android Notification Access to feel allowed alerts privately.'
+                      : `${notificationStatus.monitoredPackages.length} monitored apps · ${notificationEvents.length} recent events`}
+                </Text>
+              </View>
+            </View>
+            <View
+              className={`px-compact py-minimal rounded-full ${
+                notificationStatus.supported && notificationStatus.permissionGranted
+                  ? 'bg-soft-mint'
+                  : 'bg-soft-sky'
+              }`}
+            >
+              <Text
+                className={`font-label text-label-sm ${
+                  notificationStatus.supported && notificationStatus.permissionGranted
+                    ? 'text-on-soft-mint'
+                    : 'text-on-soft-sky'
+                }`}
+              >
+                {!notificationStatus.supported
+                  ? 'Setup Info'
+                  : !notificationStatus.permissionGranted
+                    ? 'Needs Access'
+                    : notificationStatus.serviceConnected
+                      ? 'Active'
+                      : 'Rebind'}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
 
         {/* Learning Progress Snapshot */}
         <Pressable

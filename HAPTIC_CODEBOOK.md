@@ -89,3 +89,14 @@
 ## 4. Collision Guarantee
 
 Across all `7` supported `eventType`s × `6` `direction`s × `5` `urgency` levels × `4` `distance`s = **840 distinct semantic combinations**, every combination yields a strictly unique timing array `(segments)`. Verified by automated exhaustive unit tests in `src/features/haptics/engine/__tests__/encoder.test.ts`.
+
+---
+
+## 5. Standardized Accessibility & Navigation Signals (`v1.1` / Phase 1 Extension)
+
+Building cleanly on top of Codebook `v1.0` without altering any legacy `hl_v1_*` patterns, the centralized **Haptic Engine** ([hapticEngine.ts](file:///c:/Users/ajsin/Desktop/HapticLang/src/features/haptics/engine/hapticEngine.ts) + [signals.ts](file:///c:/Users/ajsin/Desktop/HapticLang/src/features/haptics/codebook/signals.ts)) defines **21 standardized, non-colliding tactile signals**:
+
+- **Navigation & Timing:** `LEFT`, `RIGHT`, `STRAIGHT`, `KEEP_LEFT`, `KEEP_RIGHT`, `TURN_AROUND`, `STOP`, `ARRIVAL`, `REROUTING`, `NAV_CANCELLED`, `IMMEDIATE`, `UPCOMING`, `DISTANCE_FAR`, `CONFIRMATION`
+- **Notifications & Safety:** `CALL`, `MESSAGE`, `IMPORTANT_MESSAGE`, `REMINDER`, `GENERAL_NOTIFICATION`, `DANGER`, `EMERGENCY`
+
+Each cue differentiates meaning using asymmetric duration contours, boundary pauses, intensity modulation (`hasAmplitudeControl`-aware), and repetition—supporting direction+distance composition (`composeNavigationSignal`) and priority arbitration (`EMERGENCY` preemption and Quiet Hours override). Verified collision-free across all 21 standardized signals and 27 library patterns in `src/features/haptics/engine/__tests__/hapticEngine.test.ts`.

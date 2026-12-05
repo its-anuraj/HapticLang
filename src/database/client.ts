@@ -81,6 +81,24 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
       entity_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS local_notification_events (
+      id TEXT PRIMARY KEY NOT NULL,
+      notification_key TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      app_name TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body_preview TEXT NOT NULL,
+      category TEXT NOT NULL,
+      signal_id TEXT,
+      confidence REAL NOT NULL,
+      delivery_status TEXT NOT NULL,
+      accessible_summary TEXT NOT NULL,
+      received_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_local_notifications_received
+      ON local_notification_events(received_at DESC);
   `);
 }
 

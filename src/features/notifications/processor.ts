@@ -1,0 +1,355 @@
+import { AccessibilityInfo } from 'react-native';
+import { notificationRepository } from '@/database/repositories';
+import {
+  classifyIncomingNotification,
+  NotificationClassification,
+} from '@/features/notifications/classifier';
+import {
+  getQueuedPlaybackCount,
+  playStandardSignal,
+  stopPlayback,
+} from '@/features/haptics/playback/coordinator';
+import {
+  NOTIFICATION_DELIVERY_STATUSES,
+  NotificationCategory,
+  NotificationDeliveryStatus,
+  NotificationEventRecord,
+  RawNotificationPayloadSchema,
+  ValidatedRawNotification,
+} from '@/schemas/notification';
+import { useNotificationStore } from '@/store/notificationStore';
+import { usePlaybackStore } from '@/store/playbackStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
+import { PlaybackRequestOptions, StandardSignalId } from '@/types/haptics';
+import {
+  drainPendingNativeNotifications,
+  NativeMonitorConfigUpdate,
+  RawAndroidNotification,
+  RemovedAndroidNotification,
+  setNativeNotificationConfig,
+  subscribeToNativeNotifications,
+} from '../../../modules/haptic-notifications/src';
+
+const DEDUP_WINDOW_MS = 15_000;
+const MAX_DEDUP_CACHE_SIZE = 120;
+const BODY_PREVIEW_MAX_LEN = 160;
+
+const recentNotificationMap = new Map<string, number>();
+const activeAlertKeys = new Map<string, { category: NotificationCategory }>();
+
+export interface NotificationProcessorDeps {
+  nowMs?: () => number;
+  saveEvent?: typeof notificationRepository.add;
+  markDismissed?: typeof notificationRepository.markDismissedByKey;
+  playSignal?: (signalId: StandardSignalId, options?: PlaybackRequestOptions) => Promise<boolean>;
+  stopHaptics?: (reason?: 'stopped' | 'idle') => void;
+  announce?: (message: string) => void;
+  onInvalidateLog?: () => void;
+}
+
+export interface ProcessNotificationResult {
+  outcome:
+    | 'processed'
+    | 'deduplicated'
+    | 'invalid_payload'
+    | 'ignored_summary'
+    | 'background_imported';
+  classification?: NotificationClassification;
+  deliveryStatus?: NotificationDeliveryStatus;
+  record?: NotificationEventRecord;
+}
+
+export function resetNotificationProcessorState(): void {
+  recentNotificationMap.clear();
+  activeAlertKeys.clear();
+}
+
+function buildDedupFingerprint(raw: ValidatedRawNotification, c: NotificationClassification): string {
+  return `${raw.notificationKey}|${c.normalizedTitle}|${c.normalizedBody}`;
+}
+
+function pruneOldDedupEntries(now: number): void {
+  for (const [key, seenAt] of recentNotificationMap.entries()) {
+    if (now - seenAt > DEDUP_WINDOW_MS * 2) {
+      recentNotificationMap.delete(key);
+    }
+  }
+  while (recentNotificationMap.size > MAX_DEDUP_CACHE_SIZE) {
+    const oldestKey = recentNotificationMap.keys().next().value;
+    if (!oldestKey) break;
+    recentNotificationMap.delete(oldestKey);
+  }
+}
+
+function toBodyPreview(text: string): string {
+  if (!text) return '';
+  if (text.length <= BODY_PREVIEW_MAX_LEN) return text;
+  return `${text.slice(0, BODY_PREVIEW_MAX_LEN - 1).trimEnd()}…`;
+}
+
+function parseBackgroundStatus(rawStatus?: string): NotificationDeliveryStatus {
+  if (
+    rawStatus &&
+    (NOTIFICATION_DELIVERY_STATUSES as readonly string[]).includes(rawStatus)
+  ) {
+    return rawStatus as NotificationDeliveryStatus;
+  }
+  return 'handled_in_background';
+}
+
+function defaultAnnounce(message: string): void {
+  try {
+    if (typeof AccessibilityInfo?.announceForAccessibility === 'function') {
+      AccessibilityInfo.announceForAccessibility(message);
+    }
+  } catch {
+    // Non-fatal on platforms or test environments without AccessibilityInfo bridge
+  }
+}
+
+function inferNonPlayedDeliveryStatus(): NotificationDeliveryStatus {
+  const playback = usePlaybackStore.getState();
+  const prefs = usePreferencesStore.getState();
+
+  if (
+    playback.statusMessage?.includes('Queued') ||
+    getQueuedPlaybackCount() > 0
+  ) {
+    return 'queued';
+  }
+  if (!prefs.vibrationEnabled) {
+    return 'muted_settings';
+  }
+  if (playback.statusMessage?.includes('Quiet Hours')) {
+    return 'muted_quiet_hours';
+  }
+  return 'fallback_uncertain';
+}
+
+/**
+ * Validates, deduplicates, classifies, plays (when foregrounded), and records an incoming Android
+ * notification strictly on-device. Notifications already handled in Kotlin background fallback mode
+ * are imported into SQLite without re-vibrating.
+ */
+export async function processIncomingNotification(
+  rawInput: RawAndroidNotification | unknown,
+  deps: NotificationProcessorDeps = {}
+): Promise<ProcessNotificationResult> {
+  const parsed = RawNotificationPayloadSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { outcome: 'invalid_payload' };
+  }
+
+  const raw = parsed.data;
+  const classification = classifyIncomingNotification(raw);
+
+  if (
+    raw.isGroupSummary &&
+    !classification.isEmergency &&
+    !classification.normalizedTitle &&
+    !classification.normalizedBody
+  ) {
+    return { outcome: 'ignored_summary' };
+  }
+
+  const now = deps.nowMs?.() ?? Date.now();
+  const fingerprint = buildDedupFingerprint(raw, classification);
+  const previousSeenAt = recentNotificationMap.get(fingerprint);
+
+  if (!raw.handledInBackground && previousSeenAt !== undefined && now - previousSeenAt < DEDUP_WINDOW_MS) {
+    return {
+      outcome: 'deduplicated',
+      classification,
+      deliveryStatus: 'deduplicated',
+    };
+  }
+
+  recentNotificationMap.set(fingerprint, now);
+  pruneOldDedupEntries(now);
+
+  const saveEvent = deps.saveEvent ?? ((entry) => notificationRepository.add(entry));
+  const playSignal = deps.playSignal ?? playStandardSignal;
+  const announce = deps.announce ?? defaultAnnounce;
+  const receivedAt = new Date(
+    raw.receivedAtMs > 0 ? raw.receivedAtMs : raw.postTime > 0 ? raw.postTime : now
+  ).toISOString();
+
+  if (raw.handledInBackground) {
+    const deliveryStatus = parseBackgroundStatus(raw.backgroundDeliveryStatus);
+    const record = await saveEvent({
+      notificationKey: raw.notificationKey,
+      packageName: raw.packageName,
+      appName: raw.appName,
+      title: classification.normalizedTitle || raw.appName,
+      bodyPreview: toBodyPreview(classification.normalizedBody),
+      category: classification.category,
+      signalId: classification.signalId,
+      confidence: classification.confidence,
+      deliveryStatus,
+      accessibleSummary: classification.accessibleSummary,
+      receivedAt,
+    });
+    deps.onInvalidateLog?.();
+    return {
+      outcome: 'background_imported',
+      classification,
+      deliveryStatus,
+      record,
+    };
+  }
+
+  let deliveryStatus: NotificationDeliveryStatus;
+
+  if (!classification.signalId || classification.requiresFallback) {
+    deliveryStatus = 'fallback_uncertain';
+    announce(classification.accessibleSummary);
+  } else {
+    if (classification.category === 'incoming_call' || classification.category === 'emergency') {
+      activeAlertKeys.set(raw.notificationKey, { category: classification.category });
+    }
+
+    const played = await playSignal(classification.signalId, {
+      source: 'notification',
+      priority: classification.priority,
+      isEmergency: classification.isEmergency,
+    });
+
+    if (played) {
+      deliveryStatus = 'played';
+      announce(classification.accessibleSummary);
+    } else {
+      deliveryStatus = inferNonPlayedDeliveryStatus();
+      if (deliveryStatus === 'fallback_uncertain') {
+        announce(classification.accessibleSummary);
+      }
+    }
+  }
+
+  const record = await saveEvent({
+    notificationKey: raw.notificationKey,
+    packageName: raw.packageName,
+    appName: raw.appName,
+    title: classification.normalizedTitle || raw.appName,
+    bodyPreview: toBodyPreview(classification.normalizedBody),
+    category: classification.category,
+    signalId: classification.signalId,
+    confidence: classification.confidence,
+    deliveryStatus,
+    accessibleSummary: classification.accessibleSummary,
+    receivedAt,
+  });
+
+  deps.onInvalidateLog?.();
+
+  return {
+    outcome: 'processed',
+    classification,
+    deliveryStatus,
+    record,
+  };
+}
+
+/**
+ * Stops active call/emergency tactile playback if an ongoing alert is dismissed/answered,
+ * and marks any matching stored event rows as dismissed.
+ */
+export async function handleNotificationRemoved(
+  removed: RemovedAndroidNotification,
+  deps: NotificationProcessorDeps = {}
+): Promise<void> {
+  if (!removed?.notificationKey) return;
+
+  const tracked = activeAlertKeys.get(removed.notificationKey);
+  const categoryLower = (removed.category ?? '').toLowerCase();
+
+  if (
+    tracked?.category === 'incoming_call' ||
+    tracked?.category === 'emergency' ||
+    categoryLower === 'call' ||
+    categoryLower === 'alarm'
+  ) {
+    (deps.stopHaptics ?? stopPlayback)('stopped');
+  }
+  activeAlertKeys.delete(removed.notificationKey);
+
+  const markDismissed =
+    deps.markDismissed ?? ((key) => notificationRepository.markDismissedByKey(key));
+  await markDismissed(removed.notificationKey);
+  deps.onInvalidateLog?.();
+}
+
+/**
+ * Pulls notifications buffered in Android SharedPreferences while the JS runtime was closed
+ * and saves them into SQLite without re-playing vibrations.
+ */
+export async function drainAndImportPendingNotifications(
+  deps: NotificationProcessorDeps = {}
+): Promise<number> {
+  const pending = await drainPendingNativeNotifications();
+  if (pending.length === 0) return 0;
+
+  let imported = 0;
+  for (const item of pending) {
+    const res = await processIncomingNotification(
+      {
+        ...item,
+        handledInBackground: true,
+      },
+      deps
+    );
+    if (res.outcome === 'background_imported') {
+      imported += 1;
+    }
+  }
+  return imported;
+}
+
+export async function syncPreferencesToNativeListener(): Promise<void> {
+  const prefs = usePreferencesStore.getState();
+  if (!prefs.hydrated) return;
+
+  const update: NativeMonitorConfigUpdate = {
+    vibrationEnabled: prefs.vibrationEnabled,
+    vibrationStrength: prefs.vibrationStrength,
+    patternSpeed: prefs.patternSpeed,
+    quietHoursEnabled: prefs.quietHoursEnabled,
+    quietHoursStartHour: prefs.quietHoursStartHour,
+    quietHoursEndHour: prefs.quietHoursEndHour,
+    emergencyOverrideQuietHours: prefs.emergencyOverrideQuietHours,
+  };
+
+  try {
+    const status = await setNativeNotificationConfig(update);
+    useNotificationStore.setState({ status });
+  } catch {
+    // Non-fatal when running outside Android native build
+  }
+}
+
+export function startNotificationProcessor(options?: {
+  onInvalidateLog?: () => void;
+}): () => void {
+  const deps: NotificationProcessorDeps = {
+    onInvalidateLog: options?.onInvalidateLog,
+  };
+
+  const unsubscribe = subscribeToNativeNotifications({
+    onPosted: (payload) => {
+      void processIncomingNotification(payload, deps);
+    },
+    onRemoved: (payload) => {
+      void handleNotificationRemoved(payload, deps);
+    },
+    onListenerStateChanged: (payload) => {
+      useNotificationStore
+        .getState()
+        .setServiceConnectedFromEvent(Boolean(payload?.serviceConnected));
+    },
+  });
+
+  void drainAndImportPendingNotifications(deps);
+  void syncPreferencesToNativeListener();
+  void useNotificationStore.getState().refreshStatus();
+
+  return unsubscribe;
+}

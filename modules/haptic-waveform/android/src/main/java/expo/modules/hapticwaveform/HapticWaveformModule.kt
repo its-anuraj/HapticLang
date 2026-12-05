@@ -54,7 +54,11 @@ class HapticWaveformModule : Module() {
       }
 
       // Prevent overlapping vibrations on rapid user taps
-      vibrator.cancel()
+      try {
+        vibrator.cancel()
+      } catch (_: SecurityException) {
+        return@Function false
+      }
 
       val cleanTimings = LongArray(timings.size) { idx ->
         timings[idx].toLong().coerceAtLeast(0L)
@@ -63,38 +67,46 @@ class HapticWaveformModule : Module() {
         amplitudes[idx].coerceIn(0, 255)
       }
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        if (vibrator.hasAmplitudeControl()) {
-          val effect = VibrationEffect.createWaveform(cleanTimings, cleanAmps, repeatIndex)
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          if (vibrator.hasAmplitudeControl()) {
+            val effect = VibrationEffect.createWaveform(cleanTimings, cleanAmps, repeatIndex)
+            vibrator.vibrate(effect)
+            return@Function true
+          }
+
+          // Device lacks amplitude control: convert to alternating [wait, vibrate, wait, vibrate...]
+          val alternating = toAlternatingTimings(cleanTimings, cleanAmps)
+          if (alternating.size <= 1) {
+            return@Function false
+          }
+          val effect = VibrationEffect.createWaveform(alternating, repeatIndex)
           vibrator.vibrate(effect)
           return@Function true
         }
 
-        // Device lacks amplitude control: convert to alternating [wait, vibrate, wait, vibrate...]
         val alternating = toAlternatingTimings(cleanTimings, cleanAmps)
         if (alternating.size <= 1) {
           return@Function false
         }
-        val effect = VibrationEffect.createWaveform(alternating, repeatIndex)
-        vibrator.vibrate(effect)
-        return@Function true
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(alternating, repeatIndex)
+        true
+      } catch (_: Exception) {
+        false
       }
-
-      val alternating = toAlternatingTimings(cleanTimings, cleanAmps)
-      if (alternating.size <= 1) {
-        return@Function false
-      }
-      @Suppress("DEPRECATION")
-      vibrator.vibrate(alternating, repeatIndex)
-      true
     }
 
     Function("cancel") {
-      val vibrator = getVibrator()
-      if (vibrator.hasVibrator()) {
-        vibrator.cancel()
+      try {
+        val vibrator = getVibrator()
+        if (vibrator.hasVibrator()) {
+          vibrator.cancel()
+        }
+        true
+      } catch (_: Exception) {
+        false
       }
-      true
     }
   }
 
@@ -105,7 +117,8 @@ class HapticWaveformModule : Module() {
    */
   private fun toAlternatingTimings(timings: LongArray, amplitudes: IntArray): LongArray {
     val result = mutableListOf<Long>()
-    // Start with off=0 so first active pulse fires immediately if index 0 is active
+    // Start with off=0 so first active pulse fires immediately if first non-zero segment is active
+    var initialized = false
     var expectingOn = false
     var accumulator = 0L
 
@@ -114,7 +127,8 @@ class HapticWaveformModule : Module() {
       if (duration <= 0L) continue
       val isOn = amplitudes[i] > 0
 
-      if (i == 0) {
+      if (!initialized) {
+        initialized = true
         if (isOn) {
           result.add(0L) // initial wait = 0ms
           accumulator = duration

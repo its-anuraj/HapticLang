@@ -2,13 +2,16 @@ import * as Haptics from 'expo-haptics';
 import { Platform, Vibration } from 'react-native';
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import {
+  getQueuedPlaybackCount,
   playHapticPattern,
+  playStandardSignal,
   stopPlayback,
 } from '@/features/haptics/playback/coordinator';
 import * as driver from '@/services/haptics/driver';
 import { segmentsToAlternatingPattern } from '@/services/haptics/driver';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
+import { PLAYBACK_PRIORITY } from '@/types/haptics';
 
 describe('Haptic Playback & Driver Behavior', () => {
   const originalOs = Platform.OS;
@@ -16,7 +19,13 @@ describe('Haptic Playback & Driver Behavior', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Platform.OS = 'android';
-    usePreferencesStore.setState({ vibrationEnabled: true, vibrationStrength: 1.0 });
+    usePreferencesStore.setState({
+      vibrationEnabled: true,
+      vibrationStrength: 1.0,
+      patternSpeed: 'normal',
+      defaultRepetition: 1,
+      quietHoursEnabled: false,
+    });
     usePlaybackStore.getState().resetPlayback();
   });
 
@@ -116,6 +125,14 @@ describe('Haptic Playback & Driver Behavior', () => {
 
   it('scales vibration intensity once rather than compounding preferences twice', async () => {
     usePreferencesStore.setState({ vibrationEnabled: true, vibrationStrength: 0.5 });
+    usePlaybackStore.getState().setCapabilities({
+      platform: 'android',
+      hasVibrator: true,
+      hasAmplitudeControl: true,
+      supportsWaveform: true,
+      sdkInt: 34,
+      nativeModuleAvailable: true,
+    });
     const triggerSpy = jest
       .spyOn(driver, 'triggerHardwarePattern')
       .mockResolvedValue({ started: true });
@@ -132,6 +149,79 @@ describe('Haptic Playback & Driver Behavior', () => {
     expect(triggerSpy).toHaveBeenCalledTimes(1);
     const passedSegments = triggerSpy.mock.calls[0][0];
     expect(passedSegments[0].amplitude).toBe(Math.round(baseAmp * 0.5));
+    triggerSpy.mockRestore();
+  });
+
+  it('queues lower-priority notifications behind navigation and preempts on emergency alerts', async () => {
+    jest.useFakeTimers();
+    const triggerSpy = jest
+      .spyOn(driver, 'triggerHardwarePattern')
+      .mockResolvedValue({ started: true });
+    usePlaybackStore.getState().setCapabilities({
+      platform: 'android',
+      hasVibrator: true,
+      hasAmplitudeControl: true,
+      supportsWaveform: true,
+      sdkInt: 34,
+      nativeModuleAvailable: true,
+    });
+
+    // 1. Start active navigation cue
+    const startedNav = await playStandardSignal('LEFT', { source: 'navigation' });
+    expect(startedNav).toBe(true);
+    expect(usePlaybackStore.getState().activePriority).toBe(PLAYBACK_PRIORITY.NAVIGATION_CALL);
+
+    // 2. Low-priority general notification must queue instead of interrupting navigation
+    const startedMsg = await playStandardSignal('GENERAL_NOTIFICATION', {
+      source: 'notification',
+    });
+    expect(startedMsg).toBe(false);
+    expect(getQueuedPlaybackCount()).toBe(1);
+    expect(usePlaybackStore.getState().activePatternId).toBe('hl_sig_left');
+
+    // 3. Emergency alert must immediately interrupt and play
+    const startedEmergency = await playStandardSignal('EMERGENCY', {
+      source: 'notification',
+      isEmergency: true,
+    });
+    expect(startedEmergency).toBe(true);
+    expect(usePlaybackStore.getState().activePatternId).toBe('hl_sig_emergency');
+    expect(usePlaybackStore.getState().activePriority).toBe(PLAYBACK_PRIORITY.EMERGENCY);
+
+    // 4. Completing emergency automatically drains the queued general notification
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(getQueuedPlaybackCount()).toBe(0);
+    expect(usePlaybackStore.getState().activePatternId).toBe('hl_sig_general_notification');
+
+    triggerSpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('respects Quiet Hours for routine notifications while permitting emergency bypass', async () => {
+    const triggerSpy = jest
+      .spyOn(driver, 'triggerHardwarePattern')
+      .mockResolvedValue({ started: true });
+    const currentHour = new Date().getHours();
+    const nextHour = (currentHour + 1) % 24;
+
+    usePreferencesStore.setState({
+      quietHoursEnabled: true,
+      quietHoursStartHour: currentHour,
+      quietHoursEndHour: nextHour,
+      emergencyOverrideQuietHours: true,
+    });
+
+    const routineOk = await playStandardSignal('MESSAGE', { source: 'notification' });
+    expect(routineOk).toBe(false);
+    expect(triggerSpy).not.toHaveBeenCalled();
+
+    const emergencyOk = await playStandardSignal('EMERGENCY', {
+      source: 'notification',
+      isEmergency: true,
+    });
+    expect(emergencyOk).toBe(true);
+    expect(triggerSpy).toHaveBeenCalledTimes(1);
+
     triggerSpy.mockRestore();
   });
 

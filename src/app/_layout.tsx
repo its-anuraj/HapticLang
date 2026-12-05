@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppAuthProvider, useAppAuth } from '@/features/auth/AuthContext';
 import { refreshHardwareCapabilities, stopPlayback } from '@/features/haptics/playback/coordinator';
+import { useNotificationBridge } from '@/hooks/useNotificationBridge';
 import { synchronizeLocalWithCloud } from '@/services/sync/syncService';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
@@ -33,6 +34,7 @@ const queryClient = new QueryClient({
 function AppBootstrap() {
   const hydratePreferences = usePreferencesStore((s) => s.hydrate);
   const { isLoaded, isSignedIn, userId, displayName, email, avatarUrl, getToken } = useAppAuth();
+  useNotificationBridge();
 
   useEffect(() => {
     hydratePreferences();
@@ -78,6 +80,7 @@ function AppBootstrap() {
       <Stack.Screen name="profile/index" />
       <Stack.Screen name="profile/settings" />
       <Stack.Screen name="profile/account" />
+      <Stack.Screen name="notifications" />
       <Stack.Screen name="auth/sign-in" />
       <Stack.Screen name="auth/sign-up" />
     </Stack>

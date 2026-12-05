@@ -5,12 +5,18 @@ import {
 import { LearningDifficulty, ValidatedLearningSession } from '@/schemas/learning';
 import { PatternSegmentsSchema } from '@/schemas/pattern';
 import {
+  NotificationCategory,
+  NotificationDeliveryStatus,
+  NotificationEventRecord,
+} from '@/schemas/notification';
+import {
   Direction,
   Distance,
   EventType,
   HapticSegment,
   LibraryPattern,
   PatternCategory,
+  StandardSignalId,
   Urgency,
 } from '@/types/haptics';
 import { generateUuid } from '@/utils/uuid';
@@ -612,5 +618,86 @@ export async function clearAllLocalUserData(): Promise<void> {
     DELETE FROM local_learning_answers;
     DELETE FROM local_learning_sessions;
     DELETE FROM sync_tombstones;
+    DELETE FROM local_notification_events;
   `);
 }
+
+export const notificationRepository = {
+  async list(limit = 100): Promise<NotificationEventRecord[]> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{
+      id: string;
+      notification_key: string;
+      package_name: string;
+      app_name: string;
+      title: string;
+      body_preview: string;
+      category: NotificationCategory;
+      signal_id: StandardSignalId | null;
+      confidence: number;
+      delivery_status: NotificationDeliveryStatus;
+      accessible_summary: string;
+      received_at: string;
+    }>(`SELECT * FROM local_notification_events ORDER BY received_at DESC LIMIT ?`, [limit]);
+
+    return rows.map((r) => ({
+      id: r.id,
+      notificationKey: r.notification_key,
+      packageName: r.package_name,
+      appName: r.app_name,
+      title: r.title,
+      bodyPreview: r.body_preview,
+      category: r.category,
+      signalId: r.signal_id,
+      confidence: r.confidence,
+      deliveryStatus: r.delivery_status,
+      accessibleSummary: r.accessible_summary,
+      receivedAt: r.received_at,
+    }));
+  },
+
+  async add(
+    entry: Omit<NotificationEventRecord, 'id' | 'receivedAt'> & { receivedAt?: string }
+  ): Promise<NotificationEventRecord> {
+    const db = await getDatabase();
+    const id = generateUuid();
+    const receivedAt = entry.receivedAt ?? new Date().toISOString();
+    await db.runAsync(
+      `INSERT INTO local_notification_events
+       (id, notification_key, package_name, app_name, title, body_preview, category, signal_id, confidence, delivery_status, accessible_summary, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        entry.notificationKey,
+        entry.packageName,
+        entry.appName,
+        entry.title,
+        entry.bodyPreview,
+        entry.category,
+        entry.signalId,
+        entry.confidence,
+        entry.deliveryStatus,
+        entry.accessibleSummary,
+        receivedAt,
+      ]
+    );
+    return {
+      ...entry,
+      id,
+      receivedAt,
+    };
+  },
+
+  async markDismissedByKey(notificationKey: string): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(
+      `UPDATE local_notification_events SET delivery_status = 'dismissed' WHERE notification_key = ? AND delivery_status != 'dismissed'`,
+      [notificationKey]
+    );
+  },
+
+  async clearAll(): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(`DELETE FROM local_notification_events`);
+  },
+};

@@ -4,6 +4,7 @@ import {
   favoritesRepository,
   historyRepository,
   learningRepository,
+  notificationRepository,
   tombstoneRepository,
 } from '@/database/repositories';
 import { resetDatabaseForTesting } from '@/database/client';
@@ -23,6 +24,7 @@ const mockState = {
   sessions: [] as Record<string, unknown>[],
   answers: [] as Record<string, unknown>[],
   tombstones: [] as Record<string, unknown>[],
+  notifications: [] as Record<string, unknown>[],
 };
 
 jest.mock('expo-sqlite', () => ({
@@ -35,6 +37,7 @@ jest.mock('expo-sqlite', () => ({
         mockState.sessions = [];
         mockState.answers = [];
         mockState.tombstones = [];
+        mockState.notifications = [];
       }
     }),
     runAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -140,6 +143,29 @@ jest.mock('expo-sqlite', () => ({
         );
       } else if (sql.includes('DELETE FROM sync_tombstones')) {
         mockState.tombstones = [];
+      } else if (sql.includes('INSERT INTO local_notification_events')) {
+        mockState.notifications.unshift({
+          id: params[0],
+          notification_key: params[1],
+          package_name: params[2],
+          app_name: params[3],
+          title: params[4],
+          body_preview: params[5],
+          category: params[6],
+          signal_id: params[7],
+          confidence: params[8],
+          delivery_status: params[9],
+          accessible_summary: params[10],
+          received_at: params[11],
+        });
+      } else if (sql.includes('UPDATE local_notification_events SET delivery_status')) {
+        mockState.notifications.forEach((n) => {
+          if (n.notification_key === params[0] && n.delivery_status !== 'dismissed') {
+            n.delivery_status = 'dismissed';
+          }
+        });
+      } else if (sql.includes('DELETE FROM local_notification_events')) {
+        mockState.notifications = [];
       }
     }),
     getAllAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -155,6 +181,10 @@ jest.mock('expo-sqlite', () => ({
       }
       if (sql.includes('FROM local_learning_answers')) return [...mockState.answers];
       if (sql.includes('FROM sync_tombstones')) return [...mockState.tombstones];
+      if (sql.includes('FROM local_notification_events')) {
+        const limit = typeof params[0] === 'number' ? params[0] : 100;
+        return mockState.notifications.slice(0, limit);
+      }
       return [];
     }),
     getFirstAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -261,6 +291,30 @@ describe('Local Persistence & Cloud Synchronization Integration', () => {
     const remaining = await tombstoneRepository.list();
     expect(remaining.some((t) => t.id === keptId)).toBe(true);
     expect(firstTombId).toBeTruthy();
+  });
+
+  it('persists, updates dismissal status, and clears notification event logs locally', async () => {
+    const saved = await notificationRepository.add({
+      notificationKey: '0|com.google.android.dialer|101|null|1000',
+      packageName: 'com.google.android.dialer',
+      appName: 'Phone',
+      title: 'Incoming Call',
+      bodyPreview: 'Alex is calling',
+      category: 'incoming_call',
+      signalId: 'CALL',
+      confidence: 0.95,
+      deliveryStatus: 'played',
+      accessibleSummary: 'Incoming call from Alex.',
+    });
+    expect(saved.deliveryStatus).toBe('played');
+    expect(await notificationRepository.list()).toHaveLength(1);
+
+    await notificationRepository.markDismissedByKey(saved.notificationKey);
+    const updated = await notificationRepository.list();
+    expect(updated[0].deliveryStatus).toBe('dismissed');
+
+    await notificationRepository.clearAll();
+    expect(await notificationRepository.list()).toHaveLength(0);
   });
 
   it('surfaces error when cloud user deletion fails on any table', async () => {

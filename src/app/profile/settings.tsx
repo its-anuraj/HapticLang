@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { SecondaryButton } from '@/components/ui/Buttons';
+import { Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import { playHapticPattern } from '@/features/haptics/playback/coordinator';
@@ -9,6 +10,7 @@ import { LearningDifficulty } from '@/schemas/learning';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
+import { PatternSpeed } from '@/types/haptics';
 
 const STRENGTH_OPTIONS = [
   { label: 'Gentle', value: 0.5 },
@@ -16,10 +18,22 @@ const STRENGTH_OPTIONS = [
   { label: 'Strong', value: 1.0 },
 ] as const;
 
+const SPEED_OPTIONS: { label: string; value: PatternSpeed }[] = [
+  { label: 'Slow', value: 'slow' },
+  { label: 'Normal', value: 'normal' },
+  { label: 'Fast', value: 'fast' },
+];
+
 export default function SettingsScreen() {
   const {
     vibrationEnabled,
     vibrationStrength,
+    patternSpeed,
+    defaultRepetition,
+    quietHoursEnabled,
+    quietHoursStartHour,
+    quietHoursEndHour,
+    emergencyOverrideQuietHours,
     preferredDifficulty,
     soundFeedbackEnabled,
     reducedMotion,
@@ -28,6 +42,7 @@ export default function SettingsScreen() {
   } = usePreferencesStore();
 
   const capabilities = usePlaybackStore((s) => s.capabilities);
+  const lastAdaptationNote = usePlaybackStore((s) => s.lastAdaptationNote);
 
   const handlePreviewTest = async () => {
     const sample = encodeSemanticMeaning({
@@ -103,7 +118,119 @@ export default function SettingsScreen() {
               compact
               onPress={handlePreviewTest}
             />
+
+            {lastAdaptationNote ? <Toast message={lastAdaptationNote} tone="info" /> : null}
           </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Pattern Speed
+            </Text>
+            <Text className="font-body text-body-sm text-on-surface-variant">
+              Slow down vibrations for easier recognition or speed up quick cues.
+            </Text>
+            <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+              {SPEED_OPTIONS.map((opt) => {
+                const active = patternSpeed === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => updatePreferences({ patternSpeed: opt.value })}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    className={`flex-1 min-h-11 rounded-input border items-center justify-center ${
+                      active
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      className={`font-label-bold text-label-md ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Pattern Repetition
+            </Text>
+            <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+              {([1, 2, 3] as const).map((rep) => {
+                const active = defaultRepetition === rep;
+                return (
+                  <Pressable
+                    key={rep}
+                    onPress={() => updatePreferences({ defaultRepetition: rep })}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Repeat ${rep} ${rep === 1 ? 'time' : 'times'}`}
+                    accessibilityState={{ checked: active }}
+                    className={`flex-1 min-h-11 rounded-input border items-center justify-center ${
+                      active
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      className={`font-label-bold text-label-md ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {rep}x
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-standard">
+          <View className="flex-row items-center justify-between gap-compact">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-label-bold text-label-lg text-on-surface">
+                Quiet Hours ({String(quietHoursStartHour).padStart(2, '0')}:00 –{' '}
+                {String(quietHoursEndHour).padStart(2, '0')}:00)
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Silence routine notification vibrations overnight while keeping manual practice active.
+              </Text>
+            </View>
+            <Switch
+              value={quietHoursEnabled}
+              accessibilityLabel="Enable Quiet Hours"
+              onValueChange={(val) => updatePreferences({ quietHoursEnabled: val })}
+              trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+              thumbColor={quietHoursEnabled ? Colors.primary : Colors.pureWhite}
+            />
+          </View>
+
+          {quietHoursEnabled ? (
+            <View className="flex-row items-center justify-between gap-compact pt-sm border-t border-border">
+              <View className="flex-1 gap-minimal">
+                <Text className="font-label-bold text-label-md text-on-surface">
+                  Allow Emergency Alerts During Quiet Hours
+                </Text>
+                <Text className="font-body text-body-sm text-on-surface-variant">
+                  Critical safety alerts still vibrate even while Quiet Hours are on.
+                </Text>
+              </View>
+              <Switch
+                value={emergencyOverrideQuietHours}
+                accessibilityLabel="Allow Emergency Alerts During Quiet Hours"
+                onValueChange={(val) => updatePreferences({ emergencyOverrideQuietHours: val })}
+                trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+                thumbColor={emergencyOverrideQuietHours ? Colors.primary : Colors.pureWhite}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View className="bg-pure-white border border-border rounded-md p-standard gap-standard">
