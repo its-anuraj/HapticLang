@@ -1,218 +1,367 @@
-import { Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { Platform, Vibration } from 'react-native';
+import {
+  DeviceHapticCapabilities,
+  HapticErrorCode,
+  HapticSegment,
+} from '@/types/haptics';
 import {
   cancelNativeWaveform,
   getNativeCapabilities,
   isNativeHapticWaveformAvailable,
-  playNativeWaveform,
+  playNativeWaveformDetailed,
 } from '../../../modules/haptic-waveform/src';
-import { DeviceHapticCapabilities, HapticSegment } from '@/types/haptics';
+
+let cachedCapabilities: DeviceHapticCapabilities | null = null;
+let activeIosRunId = 0;
+
+export interface HardwareTriggerResult {
+  started: boolean;
+  errorCode?: HapticErrorCode;
+  reason?: string;
+  usedFallback?: boolean;
+  nativeAvailable?: boolean;
+}
 
 /**
- * Converts segments into Android React Native Vibration.vibrate() alternating array:
- * [initialWaitMs, vibrateMs, pauseMs, vibrateMs, ...].
+ * Converts segments into Android Vibration.vibrate alternating timings:
+ * [wait0, vibrate0, wait1, vibrate1, ...], safely merging adjacent same-polarity segments
+ * and stripping zero/negative/non-finite durations.
  */
 export function segmentsToAlternatingPattern(segments: HapticSegment[]): number[] {
-  const result: number[] = [];
+  if (!Array.isArray(segments) || segments.length === 0) return [];
+
+  const timings: number[] = [];
   let expectingPulse = false;
-  let acc = 0;
-  let initialized = false;
+  let hasPulse = false;
 
   for (const seg of segments) {
-    if (seg.durationMs <= 0) continue;
-    const isPulse = seg.type === 'pulse';
+    if (!seg || !Number.isFinite(seg.durationMs)) continue;
+    const duration = Math.round(seg.durationMs);
+    if (duration <= 0) continue;
 
-    if (!initialized) {
-      initialized = true;
+    const isPulse = seg.type === 'pulse';
+    if (isPulse) hasPulse = true;
+
+    if (timings.length === 0) {
       if (isPulse) {
-        result.push(0);
-        acc = seg.durationMs;
-        expectingPulse = true;
-      } else {
-        acc = seg.durationMs;
+        timings.push(0, duration);
         expectingPulse = false;
+      } else {
+        timings.push(duration);
+        expectingPulse = true;
       }
       continue;
     }
 
-    if (isPulse === expectingPulse) {
-      acc += seg.durationMs;
+    if (isPulse && expectingPulse) {
+      timings.push(duration);
+      expectingPulse = false;
+    } else if (!isPulse && !expectingPulse) {
+      timings.push(duration);
+      expectingPulse = true;
     } else {
-      result.push(acc);
-      acc = seg.durationMs;
-      expectingPulse = isPulse;
+      timings[timings.length - 1] += duration;
     }
   }
 
-  if (acc > 0) {
-    result.push(acc);
-  }
-
-  return result;
+  return hasPulse ? timings : [];
 }
 
-export function probeDeviceHapticCapabilities(): DeviceHapticCapabilities {
-  if (Platform.OS === 'web') {
-    const hasWebVibrate =
-      typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-    return {
-      platform: 'web',
-      hasVibrator: hasWebVibrate,
-      hasAmplitudeControl: false,
-      supportsWaveform: hasWebVibrate,
-      sdkInt: null,
-      nativeModuleAvailable: false,
-      reason: hasWebVibrate
-        ? 'Browser Vibration API available (no amplitude control).'
-        : 'Vibration hardware is unavailable in this browser.',
-    };
+function normalizeAndroidWaveform(
+  segments: HapticSegment[]
+): { timings: number[]; amplitudes: number[] } | null {
+  if (!Array.isArray(segments) || segments.length === 0) return null;
+
+  const timings: number[] = [];
+  const amplitudes: number[] = [];
+  let hasPulse = false;
+
+  for (const seg of segments) {
+    if (!seg || !Number.isFinite(seg.durationMs)) return null;
+    const durationMs = Math.round(seg.durationMs);
+    if (durationMs < 0) return null;
+    if (durationMs === 0) continue;
+
+    if (seg.type === 'pulse') {
+      const amp = Number.isFinite(seg.amplitude)
+        ? Math.max(1, Math.min(255, Math.round(seg.amplitude)))
+        : 180;
+      timings.push(durationMs);
+      amplitudes.push(amp);
+      hasPulse = true;
+    } else {
+      timings.push(durationMs);
+      amplitudes.push(0);
+    }
   }
 
-  if (Platform.OS === 'ios') {
-    return {
+  return hasPulse && timings.length > 0 ? { timings, amplitudes } : null;
+}
+
+export function probeDeviceHapticCapabilities(
+  forceRefresh = false
+): DeviceHapticCapabilities {
+  if (cachedCapabilities && !forceRefresh) {
+    return cachedCapabilities;
+  }
+
+  const os = Platform.OS;
+
+  if (os === 'android') {
+    const sdkInt = typeof Platform.Version === 'number' ? Platform.Version : null;
+    try {
+      const nativeAvailable = isNativeHapticWaveformAvailable();
+      const nativeCaps = nativeAvailable ? getNativeCapabilities() : null;
+
+      if (nativeCaps) {
+        cachedCapabilities = {
+          platform: 'android',
+          hasVibrator: Boolean(nativeCaps.hasVibrator),
+          hasAmplitudeControl: Boolean(nativeCaps.hasAmplitudeControl),
+          supportsWaveform: Boolean(nativeCaps.supportsWaveform),
+          sdkInt: nativeCaps.sdkInt ?? sdkInt,
+          nativeModuleAvailable: true,
+          reason: nativeCaps.hasVibrator
+            ? nativeCaps.hasAmplitudeControl
+              ? 'Hardware vibrator with amplitude control detected.'
+              : 'Hardware vibrator detected (timing-only waveform mode).'
+            : 'No vibration motor reported by this Android device.',
+        };
+        return cachedCapabilities;
+      }
+
+      cachedCapabilities = {
+        platform: 'android',
+        hasVibrator: true,
+        hasAmplitudeControl: false,
+        supportsWaveform: true,
+        sdkInt,
+        nativeModuleAvailable: false,
+        reason:
+          'Running in managed JS runtime without custom native waveform module; using timing-only Vibration API.',
+      };
+      return cachedCapabilities;
+    } catch {
+      cachedCapabilities = {
+        platform: 'android',
+        hasVibrator: false,
+        hasAmplitudeControl: false,
+        supportsWaveform: false,
+        sdkInt,
+        nativeModuleAvailable: false,
+        reason: 'Unable to probe Android vibrator capabilities.',
+      };
+      return cachedCapabilities;
+    }
+  }
+
+  if (os === 'ios') {
+    cachedCapabilities = {
       platform: 'ios',
       hasVibrator: true,
       hasAmplitudeControl: false,
       supportsWaveform: false,
       sdkInt: null,
       nativeModuleAvailable: false,
-      reason:
-        'iOS Taptic Engine plays discrete Haptic feedback pulses; custom continuous Android waveforms are emulated via timed impacts.',
+      reason: 'iOS approximates tactile rhythms using Expo Haptics feedback impacts.',
     };
+    return cachedCapabilities;
   }
 
-  const nativeCaps = getNativeCapabilities();
-  if (nativeCaps) {
-    return {
-      platform: 'android',
-      hasVibrator: nativeCaps.hasVibrator,
-      hasAmplitudeControl: nativeCaps.hasAmplitudeControl,
-      supportsWaveform: nativeCaps.supportsWaveform,
-      sdkInt: nativeCaps.sdkInt,
-      nativeModuleAvailable: true,
-      reason: !nativeCaps.hasVibrator
-        ? 'This Android device reports no vibration motor.'
-        : nativeCaps.hasAmplitudeControl
-          ? 'Full Android waveform & amplitude control supported.'
-          : 'Timing-based Android waveforms supported (device motor does not expose amplitude control).',
-    };
-  }
-
-  // Running in Expo Go or without native prebuild
-  return {
-    platform: 'android',
-    hasVibrator: true,
+  cachedCapabilities = {
+    platform: os === 'web' ? 'web' : 'unknown',
+    hasVibrator: false,
     hasAmplitudeControl: false,
-    supportsWaveform: true,
+    supportsWaveform: false,
     sdkInt: null,
     nativeModuleAvailable: false,
-    reason:
-      'Using React Native timing-based Vibration fallback. Build the Android development APK for native amplitude & capability inspection.',
+    reason: 'Physical vibration motor unavailable in this environment.',
+  };
+  return cachedCapabilities;
+}
+
+function mapNativeErrorCode(code: string | null | undefined): HapticErrorCode {
+  switch (code) {
+    case 'NATIVE_MODULE_UNAVAILABLE':
+      return 'NATIVE_MODULE_UNAVAILABLE';
+    case 'VIBRATOR_UNAVAILABLE':
+      return 'VIBRATOR_UNAVAILABLE';
+    case 'INVALID_WAVEFORM':
+      return 'INVALID_WAVEFORM';
+    default:
+      return 'NATIVE_PLAYBACK_ERROR';
+  }
+}
+
+export async function triggerHardwarePattern(
+  segments: HapticSegment[]
+): Promise<HardwareTriggerResult> {
+  const os = Platform.OS;
+
+  if (os === 'android') {
+    const waveform = normalizeAndroidWaveform(segments);
+    if (!waveform) {
+      return {
+        started: false,
+        errorCode: 'INVALID_WAVEFORM',
+        reason: 'Pattern contains no valid vibration pulses.',
+      };
+    }
+
+    const nativeAvailable = isNativeHapticWaveformAvailable();
+    if (nativeAvailable) {
+      const caps = probeDeviceHapticCapabilities();
+      if (!caps.hasVibrator) {
+        return {
+          started: false,
+          errorCode: 'VIBRATOR_UNAVAILABLE',
+          reason: caps.reason ?? 'Vibration motor unavailable on this Android device.',
+          nativeAvailable: true,
+        };
+      }
+
+      const nativeResult = playNativeWaveformDetailed(
+        waveform.timings,
+        waveform.amplitudes,
+        -1
+      );
+      if (nativeResult.started) {
+        return {
+          started: true,
+          usedFallback: Boolean(nativeResult.usedFallback),
+          nativeAvailable: true,
+        };
+      }
+
+      const errorCode = mapNativeErrorCode(nativeResult.errorCode);
+      if (errorCode === 'VIBRATOR_UNAVAILABLE' || errorCode === 'INVALID_WAVEFORM') {
+        return {
+          started: false,
+          errorCode,
+          reason: nativeResult.errorMessage ?? 'Android native vibrator rejected the waveform.',
+          nativeAvailable: true,
+        };
+      }
+
+      // Single resilient fallback to RN Vibration API if native call failed at runtime
+      const fallbackTimings = segmentsToAlternatingPattern(segments);
+      if (fallbackTimings.length >= 2) {
+        try {
+          Vibration.vibrate(fallbackTimings, false);
+          return {
+            started: true,
+            usedFallback: true,
+            nativeAvailable: true,
+          };
+        } catch {
+          return {
+            started: false,
+            errorCode: 'NATIVE_PLAYBACK_ERROR',
+            reason:
+              nativeResult.errorMessage ?? 'Both native waveform and fallback vibration failed.',
+            nativeAvailable: true,
+          };
+        }
+      }
+
+      return {
+        started: false,
+        errorCode,
+        reason: nativeResult.errorMessage ?? 'Android native waveform playback did not start.',
+        nativeAvailable: true,
+      };
+    }
+
+    // Managed / Expo Go / test environment without native HapticWaveform module
+    const alternating = segmentsToAlternatingPattern(segments);
+    if (alternating.length < 2) {
+      return {
+        started: false,
+        errorCode: 'INVALID_WAVEFORM',
+        reason: 'Fallback waveform must contain at least one positive pulse.',
+        nativeAvailable: false,
+      };
+    }
+
+    try {
+      Vibration.vibrate(alternating, false);
+      return {
+        started: true,
+        usedFallback: true,
+        nativeAvailable: false,
+      };
+    } catch (error) {
+      return {
+        started: false,
+        errorCode: 'NATIVE_PLAYBACK_ERROR',
+        reason:
+          error instanceof Error ? error.message : 'Android fallback Vibration.vibrate failed.',
+        nativeAvailable: false,
+      };
+    }
+  }
+
+  if (os === 'ios') {
+    const valid = normalizeAndroidWaveform(segments);
+    if (!valid) {
+      return {
+        started: false,
+        errorCode: 'INVALID_WAVEFORM',
+        reason: 'Pattern contains no valid tactile pulses.',
+      };
+    }
+    const runId = ++activeIosRunId;
+    void playIosFallback(segments, runId);
+    return {
+      started: true,
+      usedFallback: true,
+      nativeAvailable: false,
+    };
+  }
+
+  return {
+    started: false,
+    errorCode: 'NATIVE_MODULE_UNAVAILABLE',
+    reason: 'Physical vibration hardware is unavailable on this platform.',
+    nativeAvailable: false,
   };
 }
 
-let iosPlaybackRunId = 0;
-
-export async function triggerHardwarePattern(segments: HapticSegment[]): Promise<{
-  started: boolean;
-  unsupported?: boolean;
-  error?: string;
-}> {
-  if (segments.length === 0 || !segments.some((s) => s.type === 'pulse')) {
-    return { started: false, unsupported: true, error: 'Pattern has no vibration pulses.' };
+export function stopHardwarePattern(): boolean {
+  activeIosRunId += 1;
+  if (Platform.OS !== 'android') {
+    return true;
   }
 
-  if (Platform.OS === 'web') {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      const timings = segmentsToAlternatingPattern(segments);
-      const pattern = timings[0] === 0 ? timings.slice(1) : timings;
-      navigator.vibrate(pattern);
-      return { started: true };
-    }
-    return { started: false, unsupported: true, error: 'Vibration hardware is not available.' };
-  }
-
-  if (Platform.OS === 'ios') {
-    const runId = ++iosPlaybackRunId;
-    void playIosFallback(segments, runId);
-    return { started: true };
-  }
-
-  // Android primary path: local Kotlin Expo module with VibrationEffect / VibratorManager
-  if (isNativeHapticWaveformAvailable()) {
-    const caps = getNativeCapabilities();
-    if (caps && !caps.hasVibrator) {
-      return {
-        started: false,
-        unsupported: true,
-        error: 'This device does not have vibration hardware.',
-      };
-    }
-
-    const timings = segments.map((s) => s.durationMs);
-    const amplitudes = segments.map((s) => (s.type === 'pulse' ? s.amplitude : 0));
-    const ok = playNativeWaveform(timings, amplitudes, -1);
-    if (!ok) {
-      return {
-        started: false,
-        unsupported: true,
-        error: 'This device rejected the vibration waveform.',
-      };
-    }
-    return { started: true };
-  }
-
-  // Fallback path (Expo Go / JS-only environment)
   try {
-    const alternating = segmentsToAlternatingPattern(segments);
-    Vibration.cancel();
-    Vibration.vibrate(alternating, false);
-    return { started: true };
-  } catch (err) {
-    return {
-      started: false,
-      error: err instanceof Error ? err.message : 'Unable to start device vibration.',
-    };
-  }
-}
-
-export function stopHardwarePattern(): void {
-  iosPlaybackRunId += 1;
-  if (Platform.OS === 'web') {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(0);
-    }
-    return;
-  }
-
-  if (Platform.OS === 'android') {
     if (isNativeHapticWaveformAvailable()) {
-      cancelNativeWaveform();
+      return cancelNativeWaveform();
     }
     Vibration.cancel();
-    return;
+    return true;
+  } catch {
+    return false;
   }
-
-  Vibration.cancel();
 }
 
 async function playIosFallback(segments: HapticSegment[], runId: number): Promise<void> {
-  for (const seg of segments) {
-    if (runId !== iosPlaybackRunId) break;
-    if (seg.type === 'pulse') {
-      const style =
-        seg.durationMs >= 280
-          ? Haptics.ImpactFeedbackStyle.Heavy
-          : seg.durationMs >= 150
-            ? Haptics.ImpactFeedbackStyle.Medium
-            : Haptics.ImpactFeedbackStyle.Light;
-      try {
+  try {
+    for (const seg of segments) {
+      if (runId !== activeIosRunId) return;
+      const durationMs = Math.max(10, Math.round(seg.durationMs));
+      if (seg.type === 'pulse') {
+        const style =
+          seg.amplitude >= 220
+            ? Haptics.ImpactFeedbackStyle.Heavy
+            : seg.amplitude >= 150
+              ? Haptics.ImpactFeedbackStyle.Medium
+              : Haptics.ImpactFeedbackStyle.Light;
         await Haptics.impactAsync(style);
-      } catch {
-        // Ignore simulator haptics errors
       }
+      await new Promise((resolve) => setTimeout(resolve, durationMs));
     }
-    await new Promise((resolve) => setTimeout(resolve, seg.durationMs));
-    if (runId !== iosPlaybackRunId) break;
+  } catch {
+    // Graceful stop on hardware feedback errors
   }
 }

@@ -1,7 +1,9 @@
 package expo.modules.hapticnotifications
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -177,6 +179,23 @@ object NotificationBridgeHub {
     }
   }
 
+  private fun vibrateCompat(vibrator: Vibrator, effect: VibrationEffect) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val attrs = VibrationAttributes.Builder()
+        .setUsage(VibrationAttributes.USAGE_ACCESSIBILITY)
+        .build()
+      vibrator.vibrate(effect, attrs)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      @Suppress("DEPRECATION")
+      val audioAttrs = AudioAttributes.Builder()
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+        .build()
+      @Suppress("DEPRECATION")
+      vibrator.vibrate(effect, audioAttrs)
+    }
+  }
+
   private fun triggerDirectVibrator(
     context: Context,
     timings: LongArray,
@@ -185,24 +204,27 @@ object NotificationBridgeHub {
     return try {
       val vibrator = getVibrator(context)
       if (!vibrator.hasVibrator()) return false
-      vibrator.cancel()
 
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
-        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+        try {
+          vibrateCompat(vibrator, VibrationEffect.createWaveform(timings, amplitudes, -1))
+          return true
+        } catch (_: Exception) {
+          // Fall through to timing-only waveform
+        }
+      }
+
+      val alternating = mutableListOf<Long>()
+      alternating.add(0L)
+      for (t in timings) {
+        alternating.add(t)
+      }
+      val altArray = alternating.toLongArray()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrateCompat(vibrator, VibrationEffect.createWaveform(altArray, -1))
       } else {
-        // Convert to alternating [wait, vibrate, ...]
-        val alternating = mutableListOf<Long>()
-        alternating.add(0L)
-        for (t in timings) {
-          alternating.add(t)
-        }
-        val altArray = alternating.toLongArray()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          vibrator.vibrate(VibrationEffect.createWaveform(altArray, -1))
-        } else {
-          @Suppress("DEPRECATION")
-          vibrator.vibrate(altArray, -1)
-        }
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(altArray, -1)
       }
       true
     } catch (_: Exception) {

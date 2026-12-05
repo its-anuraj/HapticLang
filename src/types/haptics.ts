@@ -116,11 +116,41 @@ export interface DeviceHapticCapabilities {
 
 export type PlaybackStatus =
   | 'idle'
+  | 'validating'
   | 'playing'
   | 'completed'
+  | 'stopping'
   | 'stopped'
   | 'unsupported'
   | 'error';
+
+export type HapticErrorCode =
+  | 'NATIVE_MODULE_UNAVAILABLE'
+  | 'VIBRATOR_UNAVAILABLE'
+  | 'INVALID_WAVEFORM'
+  | 'PLAYBACK_ALREADY_ACTIVE'
+  | 'PLAYBACK_INTERRUPTED'
+  | 'NATIVE_PLAYBACK_ERROR'
+  | 'PLAYBACK_TIMEOUT';
+
+export type PlaybackSource = 'user' | 'notification' | 'navigation' | 'learning';
+
+export interface PlaybackDiagnosticsEntry {
+  requestId: number;
+  patternId: string;
+  source: PlaybackSource;
+  ownerId: string | null;
+  timestamp: string;
+  validationResult: 'ok' | 'invalid';
+  nativeAvailable: boolean;
+  amplitudeControl: boolean;
+  usedFallback: boolean;
+  startResult: 'started' | 'queued' | 'blocked' | 'failed';
+  errorCode: HapticErrorCode | null;
+  cancellationReason: string | null;
+  completionState: PlaybackStatus;
+  durationMs: number;
+}
 
 export type PatternSpeed = 'slow' | 'normal' | 'fast';
 
@@ -193,7 +223,9 @@ export interface PlaybackRequestOptions {
   repeatCount?: number;
   speed?: PatternSpeed;
   priority?: PlaybackPriority;
-  source?: 'user' | 'notification' | 'navigation' | 'learning';
+  source?: PlaybackSource;
+  ownerId?: string;
   isEmergency?: boolean;
   bypassQuietHours?: boolean;
+  interruptActive?: boolean;
 }

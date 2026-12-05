@@ -2,20 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { EmptyState } from '@/components/feedback/FeedbackStates';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { IconButton, PrimaryButton, SectionHeader } from '@/components/ui/Buttons';
 import { ProgressBar } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { EXAMPLE_MESSAGES, findOfficialPatternById, OFFICIAL_PATTERNS } from '@/constants/patterns';
-import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
-import { playHapticPattern, playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
+import { playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
 import {
   useCustomPatterns,
   useFavoritePatternIds,
   useLearningStats,
   useNotificationEvents,
-  useTranslationHistory,
 } from '@/hooks/useDataQueries';
 import { useDynamicGreeting } from '@/hooks/useDynamicGreeting';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
@@ -23,7 +20,6 @@ import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { useTranslatorStore } from '@/store/translatorStore';
 import { Colors } from '@/theme/tokens';
-import { formatRelativeTimestamp } from '@/utils/date';
 
 export default function HomeScreen() {
   usePlaybackLifecycle();
@@ -37,7 +33,6 @@ export default function HomeScreen() {
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
   const notificationStatus = useNotificationStore((s) => s.status);
 
-  const { data: history = [] } = useTranslationHistory();
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
   const { data: notificationEvents = [] } = useNotificationEvents(5);
@@ -68,22 +63,6 @@ export default function HomeScreen() {
       findOfficialPatternById(id) ?? customPatterns.find((c) => c.id === id);
     if (!found) return;
     await playHapticSegments(found.id, found.segments);
-  };
-
-  const handlePlayHistoryItem = async (item: (typeof history)[number]) => {
-    const patternKey = item.id;
-    if (playbackStatus === 'playing' && activePatternId === patternKey) {
-      stopPlayback('stopped');
-      return;
-    }
-    const encoded = encodeSemanticMeaning({
-      eventType: item.eventType,
-      direction: item.direction,
-      urgency: item.urgency,
-      distance: item.distance,
-    });
-    if (!encoded.playable) return;
-    await playHapticPattern({ ...encoded, patternId: patternKey });
   };
 
   const learnedCount = analytics.masteredPatternIds.length;
@@ -323,62 +302,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* Recent Activity */}
-        <View className="gap-compact">
-          <SectionHeader
-            title="Recent Activity"
-            actionLabel="View all"
-            onAction={() => router.push('/(tabs)/history')}
-          />
-          {history.length === 0 ? (
-            <EmptyState
-              icon="vibration"
-              title="No recent translations yet"
-              description="Translate a message or explore a pattern from the library to feel it here."
-              actionLabel="Explore Pattern Library"
-              onAction={() => router.push('/patterns')}
-            />
-          ) : (
-            <View className="gap-sm">
-              {history.slice(0, 3).map((item) => {
-                const playing = playbackStatus === 'playing' && activePatternId === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => handlePlayHistoryItem(item)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Replay ${item.originalMessage}`}
-                    className="bg-pure-white border border-border rounded-md px-standard py-compact flex-row items-center justify-between gap-compact active:bg-pale-mint"
-                  >
-                    <View className="flex-row items-center gap-compact flex-1">
-                      <View className="w-10 h-10 rounded-sm bg-soft-mint items-center justify-center">
-                        <MaterialIcons name="vibration" size={20} color={Colors.primary} />
-                      </View>
-                      <View className="flex-1">
-                        <Text
-                          className="font-label-bold text-label-lg text-on-surface"
-                          numberOfLines={1}
-                        >
-                          {item.originalMessage}
-                        </Text>
-                        <Text className="font-body text-body-sm text-on-surface-variant">
-                          {item.eventType.replace('_', ' ')} · {formatRelativeTimestamp(item.createdAt)}
-                        </Text>
-                      </View>
-                    </View>
-                    <MaterialIcons
-                      name={playing ? 'stop-circle' : 'play-circle-outline'}
-                      size={26}
-                      color={playing ? Colors.primary : Colors.onSurfaceVariant}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </View>
-
-        <Text className="font-body text-body-sm text-on-surface-variant text-center pt-sm">
+        <Text className="font-body text-body-sm text-on-surface-variant text-center pt-minimal">
           Communication beyond screens and sound.
         </Text>
       </View>

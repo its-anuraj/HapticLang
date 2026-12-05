@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import HistoryScreen from '@/app/(tabs)/history';
 import HomeScreen from '@/app/(tabs)/index';
 
 const mockPush = jest.fn();
@@ -35,11 +36,29 @@ jest.mock('@/hooks/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isConnected: true, isOffline: false }),
 }));
 
+const mockSampleHistory = [
+  {
+    id: 'hist-1',
+    originalMessage: 'Your cab is waiting on your left.',
+    eventType: 'cab_arrival',
+    direction: 'left',
+    urgency: 'normal',
+    distance: 'near',
+    confidence: 0.94,
+    patternId: 'hl_v1_cab_arrival_left_normal_near',
+    codebookVersion: '1.0',
+    createdAt: new Date(2026, 11, 5, 22, 0, 0).toISOString(),
+    syncStatus: 'pending',
+  },
+];
+
 jest.mock('@/hooks/useDataQueries', () => ({
-  useTranslationHistory: () => ({ data: [] }),
+  useTranslationHistory: () => ({ data: mockSampleHistory, isLoading: false }),
   useCustomPatterns: () => ({ data: [] }),
-  useFavoritePatternIds: () => ({ data: [] }),
+  useFavoritePatternIds: () => ({ data: ['official_left_turn'] }),
   useNotificationEvents: () => ({ data: [] }),
+  useDeleteHistoryItemMutation: () => ({ mutate: jest.fn(), isPending: false, variables: null }),
+  useClearHistoryMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useLearningStats: () => ({
     analytics: {
       totalSessions: 0,
@@ -120,5 +139,30 @@ describe('HomeScreen Header & Dynamic Local Greeting', () => {
       appStateListener?.('active');
     });
     expect(getByText('Good evening')).toBeTruthy();
+  });
+
+  it('removes Recent Activity from HomeScreen while keeping Favourites, Explore Patterns, and HistoryScreen intact', async () => {
+    jest.setSystemTime(new Date(2026, 11, 5, 22, 15, 0));
+
+    const home = await render(<HomeScreen />);
+
+    expect(home.queryByText('Recent Activity')).toBeNull();
+    expect(home.queryByText('View all')).toBeNull();
+    expect(home.queryByText('No recent translations yet')).toBeNull();
+    expect(
+      home.queryByText('Translate a message or explore a pattern from the library to feel it here.')
+    ).toBeNull();
+    expect(home.queryByText('Explore Pattern Library')).toBeNull();
+
+    // Preserved Home sections
+    expect(home.getByText('Favourites')).toBeTruthy();
+    expect(home.getByText('Left Turn')).toBeTruthy();
+    await fireEvent.press(home.getByText('Explore Patterns'));
+    expect(mockPush).toHaveBeenCalledWith('/patterns');
+
+    // History tab preserves and renders saved translations independently
+    const historyView = await render(<HistoryScreen />);
+    expect(historyView.getByText('Translation History')).toBeTruthy();
+    expect(historyView.getByText('Your cab is waiting on your left.')).toBeTruthy();
   });
 });
