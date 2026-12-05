@@ -29,6 +29,7 @@ HapticLang/
 │   │   ├── translator/              # index.tsx, result.tsx
 │   │   ├── patterns/                # index.tsx, [patternId].tsx, custom/index.tsx, custom/editor.tsx
 │   │   ├── notifications.tsx        # Android notification access, app allowlist, local feed
+│   │   ├── learn/[levelId].tsx      # Guided interactive 5-level lesson player & contrast drills
 │   │   ├── quiz/                    # index.tsx, session.tsx, results.tsx
 │   │   ├── profile/                 # index.tsx, settings.tsx, account.tsx
 │   │   └── auth/                    # sign-in.tsx, sign-up.tsx
@@ -47,7 +48,7 @@ HapticLang/
 │   │   │   └── components/          # PulseTimeline, PlaybackControls, PatternCard
 │   │   ├── translator/              # MessageInput, SemanticEditor, translation hooks
 │   │   ├── patterns/                # Search/filter hooks, custom pattern builder utilities
-│   │   ├── learning/                # Quiz generator, scoring, beginner/intermediate/advanced evaluators, analytics calculator
+│   │   ├── learning/                # 5-level curriculum, quiz generator, scoring, evaluators, analytics calculator
 │   │   ├── history/                 # Date grouping & history hooks
 │   │   ├── notifications/           # Deterministic parser + state tracker, classifier, processor & VoiceNavigationCard
 │   │   └── profile/                 # Hardware diagnostics & preferences UI

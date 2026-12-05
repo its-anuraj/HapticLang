@@ -5,6 +5,7 @@ import {
   favoritesRepository,
   historyRepository,
   learningRepository,
+  lessonProgressRepository,
   notificationRepository,
 } from '@/database/repositories';
 import { computeOverallAnalytics } from '@/features/learning/engine';
@@ -17,8 +18,27 @@ export const QueryKeys = {
   favorites: ['local', 'favorites'] as const,
   learningSessions: ['local', 'learningSessions'] as const,
   learningAnswers: ['local', 'learningAnswers'] as const,
+  lessonProgress: ['local', 'lessonProgress'] as const,
   notifications: ['local', 'notifications'] as const,
 };
+
+export function useLessonProgress() {
+  return useQuery({
+    queryKey: QueryKeys.lessonProgress,
+    queryFn: () => lessonProgressRepository.listAll(),
+  });
+}
+
+export function useRecordLessonProgressMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { lessonId: string; levelId: string; passed: boolean; score?: number }) =>
+      lessonProgressRepository.recordAttempt(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QueryKeys.lessonProgress });
+    },
+  });
+}
 
 export function useNotificationEvents(limit = 80) {
   return useQuery({

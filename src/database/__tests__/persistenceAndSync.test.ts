@@ -4,6 +4,7 @@ import {
   favoritesRepository,
   historyRepository,
   learningRepository,
+  lessonProgressRepository,
   notificationRepository,
   tombstoneRepository,
 } from '@/database/repositories';
@@ -25,6 +26,7 @@ const mockState = {
   answers: [] as Record<string, unknown>[],
   tombstones: [] as Record<string, unknown>[],
   notifications: [] as Record<string, unknown>[],
+  lessonProgress: [] as Record<string, unknown>[],
 };
 
 jest.mock('expo-sqlite', () => ({
@@ -38,6 +40,7 @@ jest.mock('expo-sqlite', () => ({
         mockState.answers = [];
         mockState.tombstones = [];
         mockState.notifications = [];
+        mockState.lessonProgress = [];
       }
     }),
     runAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -166,6 +169,21 @@ jest.mock('expo-sqlite', () => ({
         });
       } else if (sql.includes('DELETE FROM local_notification_events')) {
         mockState.notifications = [];
+      } else if (sql.includes('INSERT OR REPLACE INTO local_lesson_progress')) {
+        const idx = mockState.lessonProgress.findIndex((p) => p.lesson_id === params[0]);
+        const row = {
+          lesson_id: params[0],
+          level_id: params[1],
+          status: params[2],
+          best_score: params[3],
+          attempts: params[4],
+          completed_at: params[5],
+          updated_at: params[6],
+        };
+        if (idx >= 0) mockState.lessonProgress[idx] = row;
+        else mockState.lessonProgress.unshift(row);
+      } else if (sql.includes('DELETE FROM local_lesson_progress')) {
+        mockState.lessonProgress = [];
       }
     }),
     getAllAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -185,6 +203,9 @@ jest.mock('expo-sqlite', () => ({
         const limit = typeof params[0] === 'number' ? params[0] : 100;
         return mockState.notifications.slice(0, limit);
       }
+      if (sql.includes('FROM local_lesson_progress')) {
+        return [...mockState.lessonProgress];
+      }
       return [];
     }),
     getFirstAsync: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -193,6 +214,9 @@ jest.mock('expo-sqlite', () => ({
       }
       if (sql.includes('FROM local_favorites')) {
         return mockState.favorites.find((f) => f.pattern_id === params[0]) ?? null;
+      }
+      if (sql.includes('FROM local_lesson_progress')) {
+        return mockState.lessonProgress.find((p) => p.lesson_id === params[0]) ?? null;
       }
       return null;
     }),
@@ -315,6 +339,45 @@ describe('Local Persistence & Cloud Synchronization Integration', () => {
 
     await notificationRepository.clearAll();
     expect(await notificationRepository.list()).toHaveLength(0);
+  });
+
+  it('tracks guided curriculum lesson attempts and completion status locally', async () => {
+    const firstTry = await lessonProgressRepository.recordAttempt({
+      lessonId: 'l2_left_turn',
+      levelId: 'level-2',
+      passed: false,
+      score: 40,
+    });
+    expect(firstTry.status).toBe('in_progress');
+    expect(firstTry.attempts).toBe(1);
+    expect(firstTry.bestScore).toBe(40);
+    expect(firstTry.completedAt).toBeNull();
+
+    const secondTry = await lessonProgressRepository.recordAttempt({
+      lessonId: 'l2_left_turn',
+      levelId: 'level-2',
+      passed: true,
+      score: 100,
+    });
+    expect(secondTry.status).toBe('completed');
+    expect(secondTry.attempts).toBe(2);
+    expect(secondTry.bestScore).toBe(100);
+    expect(secondTry.completedAt).toBeTruthy();
+
+    // Missing after completion stays completed with preserved bestScore
+    const reviewTry = await lessonProgressRepository.recordAttempt({
+      lessonId: 'l2_left_turn',
+      levelId: 'level-2',
+      passed: false,
+      score: 40,
+    });
+    expect(reviewTry.status).toBe('completed');
+    expect(reviewTry.bestScore).toBe(100);
+    expect(reviewTry.attempts).toBe(3);
+
+    expect(await lessonProgressRepository.listAll()).toHaveLength(1);
+    await lessonProgressRepository.clearAll();
+    expect(await lessonProgressRepository.listAll()).toHaveLength(0);
   });
 
   it('surfaces error when cloud user deletion fails on any table', async () => {

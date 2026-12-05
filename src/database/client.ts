@@ -99,6 +99,19 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_local_notifications_received
       ON local_notification_events(received_at DESC);
+
+    CREATE TABLE IF NOT EXISTS local_lesson_progress (
+      lesson_id TEXT PRIMARY KEY NOT NULL,
+      level_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      best_score INTEGER NOT NULL DEFAULT 0,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_local_lesson_progress_level
+      ON local_lesson_progress(level_id);
   `);
 }
 

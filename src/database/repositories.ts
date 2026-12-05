@@ -2,7 +2,12 @@ import {
   calculateTotalDurationMs,
   formatPulseSequenceText,
 } from '@/features/haptics/engine/validator';
-import { LearningDifficulty, ValidatedLearningSession } from '@/schemas/learning';
+import {
+  LearningDifficulty,
+  LessonProgressRecord,
+  LessonProgressStatus,
+  ValidatedLearningSession,
+} from '@/schemas/learning';
 import { PatternSegmentsSchema } from '@/schemas/pattern';
 import {
   NotificationCategory,
@@ -619,6 +624,7 @@ export async function clearAllLocalUserData(): Promise<void> {
     DELETE FROM local_learning_sessions;
     DELETE FROM sync_tombstones;
     DELETE FROM local_notification_events;
+    DELETE FROM local_lesson_progress;
   `);
 }
 
@@ -699,5 +705,86 @@ export const notificationRepository = {
   async clearAll(): Promise<void> {
     const db = await getDatabase();
     await db.runAsync(`DELETE FROM local_notification_events`);
+  },
+};
+
+export const lessonProgressRepository = {
+  async listAll(): Promise<LessonProgressRecord[]> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{
+      lesson_id: string;
+      level_id: string;
+      status: LessonProgressStatus;
+      best_score: number;
+      attempts: number;
+      completed_at: string | null;
+      updated_at: string;
+    }>(`SELECT * FROM local_lesson_progress ORDER BY updated_at DESC`);
+
+    return rows.map((r) => ({
+      lessonId: r.lesson_id,
+      levelId: r.level_id,
+      status: r.status,
+      bestScore: r.best_score,
+      attempts: r.attempts,
+      completedAt: r.completed_at,
+      updatedAt: r.updated_at,
+    }));
+  },
+
+  async recordAttempt(input: {
+    lessonId: string;
+    levelId: string;
+    passed: boolean;
+    score?: number;
+  }): Promise<LessonProgressRecord> {
+    const db = await getDatabase();
+    const now = new Date().toISOString();
+    const score = Math.max(0, Math.min(100, Math.round(input.score ?? (input.passed ? 100 : 50))));
+
+    const existing = await db.getFirstAsync<{
+      lesson_id: string;
+      status: LessonProgressStatus;
+      best_score: number;
+      attempts: number;
+      completed_at: string | null;
+    }>(`SELECT * FROM local_lesson_progress WHERE lesson_id = ?`, [input.lessonId]);
+
+    const nextAttempts = (existing?.attempts ?? 0) + 1;
+    const nextBestScore = Math.max(existing?.best_score ?? 0, score);
+    const nextStatus: LessonProgressStatus =
+      existing?.status === 'completed' || input.passed ? 'completed' : 'in_progress';
+    const nextCompletedAt =
+      existing?.completed_at ?? (input.passed ? now : null);
+
+    await db.runAsync(
+      `INSERT OR REPLACE INTO local_lesson_progress
+       (lesson_id, level_id, status, best_score, attempts, completed_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.lessonId,
+        input.levelId,
+        nextStatus,
+        nextBestScore,
+        nextAttempts,
+        nextCompletedAt,
+        now,
+      ]
+    );
+
+    return {
+      lessonId: input.lessonId,
+      levelId: input.levelId,
+      status: nextStatus,
+      bestScore: nextBestScore,
+      attempts: nextAttempts,
+      completedAt: nextCompletedAt,
+      updatedAt: now,
+    };
+  },
+
+  async clearAll(): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(`DELETE FROM local_lesson_progress`);
   },
 };

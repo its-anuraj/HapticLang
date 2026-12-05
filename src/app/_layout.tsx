@@ -74,6 +74,7 @@ function AppBootstrap() {
       <Stack.Screen name="patterns/[patternId]" />
       <Stack.Screen name="patterns/custom/index" />
       <Stack.Screen name="patterns/custom/editor" />
+      <Stack.Screen name="learn/[levelId]" />
       <Stack.Screen name="quiz/index" />
       <Stack.Screen name="quiz/session" />
       <Stack.Screen name="quiz/results" />
