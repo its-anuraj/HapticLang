@@ -346,7 +346,11 @@ export async function handleNotificationRemoved(
     categoryLower === 'alarm' ||
     categoryLower === 'navigation'
   ) {
-    (deps.stopHaptics ?? stopPlayback)('stopped');
+    if (deps.stopHaptics) {
+      deps.stopHaptics('stopped');
+    } else {
+      stopPlayback('stopped', { onlyIfSourceIn: ['notification', 'navigation'] });
+    }
     if (tracked?.category === 'navigation' || categoryLower === 'navigation') {
       (deps.navTracker ?? sharedNavigationTracker).reset();
     }

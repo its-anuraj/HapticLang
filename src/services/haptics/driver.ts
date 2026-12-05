@@ -108,14 +108,14 @@ export function probeDeviceHapticCapabilities(
 
   const os = Platform.OS;
 
-  if (os === 'android') {
+    if (os === 'android') {
     const sdkInt = typeof Platform.Version === 'number' ? Platform.Version : null;
     try {
       const nativeAvailable = isNativeHapticWaveformAvailable();
       const nativeCaps = nativeAvailable ? getNativeCapabilities() : null;
 
       if (nativeCaps) {
-        cachedCapabilities = {
+        const resolved: DeviceHapticCapabilities = {
           platform: 'android',
           hasVibrator: Boolean(nativeCaps.hasVibrator),
           hasAmplitudeControl: Boolean(nativeCaps.hasAmplitudeControl),
@@ -128,10 +128,11 @@ export function probeDeviceHapticCapabilities(
               : 'Hardware vibrator detected (timing-only waveform mode).'
             : 'No vibration motor reported by this Android device.',
         };
-        return cachedCapabilities;
+        cachedCapabilities = resolved;
+        return resolved;
       }
 
-      cachedCapabilities = {
+      const fallbackAndroid: DeviceHapticCapabilities = {
         platform: 'android',
         hasVibrator: true,
         hasAmplitudeControl: false,
@@ -141,9 +142,10 @@ export function probeDeviceHapticCapabilities(
         reason:
           'Running in managed JS runtime without custom native waveform module; using timing-only Vibration API.',
       };
-      return cachedCapabilities;
+      cachedCapabilities = fallbackAndroid;
+      return fallbackAndroid;
     } catch {
-      cachedCapabilities = {
+      const erroredAndroid: DeviceHapticCapabilities = {
         platform: 'android',
         hasVibrator: false,
         hasAmplitudeControl: false,
@@ -152,12 +154,13 @@ export function probeDeviceHapticCapabilities(
         nativeModuleAvailable: false,
         reason: 'Unable to probe Android vibrator capabilities.',
       };
-      return cachedCapabilities;
+      cachedCapabilities = erroredAndroid;
+      return erroredAndroid;
     }
   }
 
   if (os === 'ios') {
-    cachedCapabilities = {
+    const iosCaps: DeviceHapticCapabilities = {
       platform: 'ios',
       hasVibrator: true,
       hasAmplitudeControl: false,
@@ -166,11 +169,12 @@ export function probeDeviceHapticCapabilities(
       nativeModuleAvailable: false,
       reason: 'iOS approximates tactile rhythms using Expo Haptics feedback impacts.',
     };
-    return cachedCapabilities;
+    cachedCapabilities = iosCaps;
+    return iosCaps;
   }
 
-  cachedCapabilities = {
-    platform: os === 'web' ? 'web' : 'unknown',
+  const webCaps: DeviceHapticCapabilities = {
+    platform: 'web',
     hasVibrator: false,
     hasAmplitudeControl: false,
     supportsWaveform: false,
@@ -178,7 +182,8 @@ export function probeDeviceHapticCapabilities(
     nativeModuleAvailable: false,
     reason: 'Physical vibration motor unavailable in this environment.',
   };
-  return cachedCapabilities;
+  cachedCapabilities = webCaps;
+  return webCaps;
 }
 
 function mapNativeErrorCode(code: string | null | undefined): HapticErrorCode {

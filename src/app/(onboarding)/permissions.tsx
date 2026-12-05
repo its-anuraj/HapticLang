@@ -31,16 +31,21 @@ export default function OnboardingPermissionsScreen() {
   useEffect(() => {
     refreshHardwareCapabilities();
     void refreshNotificationStatus();
-    return () => stopPlayback('idle');
+    return () => {
+      stopPlayback('idle', { ownerId: 'screen_onboarding_permissions' });
+    };
   }, [refreshNotificationStatus]);
 
   const handleTestPulse = async () => {
     const sample = encodeSemanticMeaning(OFFICIAL_PATTERNS[0].semantic);
-    await playHapticPattern(sample);
+    await playHapticPattern(sample, {
+      ownerId: 'screen_onboarding_permissions',
+      source: 'user',
+    });
   };
 
   const handleFinish = async () => {
-    stopPlayback('idle');
+    stopPlayback('idle', { ownerId: 'screen_onboarding_permissions' });
     await updatePreferences({ onboardingCompleted: true });
     router.replace('/(tabs)');
   };
@@ -92,15 +97,27 @@ export default function OnboardingPermissionsScreen() {
               icon={status === 'playing' ? 'stop' : 'vibration'}
               tone="mint"
               onPress={() => {
-                if (status === 'playing') stopPlayback('stopped');
-                else handleTestPulse();
+                if (status === 'playing') {
+                  stopPlayback('stopped', { ownerId: 'screen_onboarding_permissions' });
+                } else {
+                  void handleTestPulse();
+                }
               }}
             />
 
-            {statusMessage ? (
+            {statusMessage &&
+            status !== 'idle' &&
+            status !== 'validating' &&
+            status !== 'stopping' ? (
               <Toast
                 message={statusMessage}
-                tone={status === 'unsupported' ? 'warning' : 'success'}
+                tone={
+                  status === 'error'
+                    ? 'error'
+                    : status === 'unsupported'
+                      ? 'warning'
+                      : 'success'
+                }
               />
             ) : null}
           </View>

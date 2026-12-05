@@ -82,7 +82,10 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
       urgency: 'normal',
       distance: 'unknown',
     });
-    await playHapticPattern(sample);
+    await playHapticPattern(sample, {
+      ownerId: 'screen_settings',
+      source: 'user',
+    });
   };
 
   return (

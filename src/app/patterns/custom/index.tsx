@@ -17,7 +17,7 @@ import { useEditorStore } from '@/store/editorStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 
 export default function CustomPatternsListScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_custom_patterns');
   const router = useRouter();
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
@@ -66,9 +66,12 @@ export default function CustomPatternsListScreen() {
               }}
               onPlayToggle={() => {
                 if (playbackStatus === 'playing' && activePatternId === item.id) {
-                  stopPlayback('stopped');
+                  stopPlayback('stopped', { ownerId: playbackOwnerId });
                 } else {
-                  playHapticSegments(item.id, item.segments);
+                  void playHapticSegments(item.id, item.segments, {
+                    ownerId: playbackOwnerId,
+                    source: 'user',
+                  });
                 }
               }}
               onToggleFavorite={() => toggleFav.mutate(item.id)}

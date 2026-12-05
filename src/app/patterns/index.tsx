@@ -32,7 +32,7 @@ const FILTER_CHIPS: FilterOption[] = [
 ];
 
 export default function PatternLibraryScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_pattern_library');
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterOption>('All');
@@ -76,10 +76,13 @@ export default function PatternLibraryScreen() {
 
   const handlePlayToggle = async (pattern: (typeof allPatterns)[number]) => {
     if (playbackStatus === 'playing' && activePatternId === pattern.id) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
-    await playHapticSegments(pattern.id, pattern.segments);
+    await playHapticSegments(pattern.id, pattern.segments, {
+      ownerId: playbackOwnerId,
+      source: 'user',
+    });
   };
 
   return (
@@ -144,7 +147,10 @@ export default function PatternLibraryScreen() {
           </ScrollView>
         </View>
 
-        {statusMessage && playbackStatus !== 'idle' ? (
+        {statusMessage &&
+        playbackStatus !== 'idle' &&
+        playbackStatus !== 'validating' &&
+        playbackStatus !== 'stopping' ? (
           <Toast
             message={statusMessage}
             tone={

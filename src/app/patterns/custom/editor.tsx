@@ -10,6 +10,7 @@ import { PulseTimeline } from '@/features/haptics/components/PulseTimeline';
 import {
   calculateTotalDurationMs,
   formatDurationCompact,
+  validatePatternSegments,
 } from '@/features/haptics/engine/validator';
 import { playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
 import {
@@ -23,7 +24,7 @@ import { usePlaybackStore } from '@/store/playbackStore';
 import { PATTERN_CATEGORIES } from '@/types/haptics';
 
 export default function CustomPatternEditorScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_custom_editor');
   const router = useRouter();
   const {
     editingId,
@@ -75,16 +76,29 @@ export default function CustomPatternEditorScreen() {
   const handleTestVibration = async () => {
     setFormError(null);
     if (isPlaying) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
     if (pulseCount === 0) {
       setFormError('Add at least one pulse before testing vibration.');
       return;
     }
-    const ok = await playHapticSegments(previewId, segments, { repeatCount });
+    try {
+      validatePatternSegments(segments);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Pattern segments are invalid.');
+      return;
+    }
+    const ok = await playHapticSegments(previewId, segments, {
+      repeatCount,
+      ownerId: playbackOwnerId,
+      source: 'user',
+    });
     if (ok) {
       setToastMsg('Preview vibration played.');
+    } else {
+      const msg = usePlaybackStore.getState().statusMessage;
+      if (msg) setFormError(msg);
     }
   };
 

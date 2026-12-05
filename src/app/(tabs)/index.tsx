@@ -22,7 +22,7 @@ import { useTranslatorStore } from '@/store/translatorStore';
 import { Colors } from '@/theme/tokens';
 
 export default function HomeScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_home');
   const router = useRouter();
   const greeting = useDynamicGreeting();
   const startDraftFromHome = useTranslatorStore((s) => s.startDraftFromHome);
@@ -56,13 +56,16 @@ export default function HomeScreen() {
 
   const handlePlayFavoriteOrPattern = async (id: string) => {
     if (playbackStatus === 'playing' && activePatternId === id) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
     const found =
       findOfficialPatternById(id) ?? customPatterns.find((c) => c.id === id);
     if (!found) return;
-    await playHapticSegments(found.id, found.segments);
+    await playHapticSegments(found.id, found.segments, {
+      ownerId: playbackOwnerId,
+      source: 'user',
+    });
   };
 
   const learnedCount = analytics.masteredPatternIds.length;

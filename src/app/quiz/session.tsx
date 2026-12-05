@@ -45,7 +45,7 @@ const ADVANCED_DIRECTIONS: Direction[] = ['left', 'right', 'forward', 'backward'
 const ADVANCED_URGENCIES: Urgency[] = ['low', 'normal', 'high', 'critical'];
 
 export default function QuizSessionScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_quiz_session');
   const router = useRouter();
 
   const {
@@ -142,13 +142,14 @@ export default function QuizSessionScreen() {
 
   const handlePlayPattern = async (slow = false) => {
     if (isThisPlaying && !slow) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
     patchQuestionForm({ hasPlayedCurrent: true });
     await playHapticSegments(question.pattern.id, question.pattern.segments, {
       source: 'learning',
       speed: slow ? 'slow' : 'normal',
+      ownerId: playbackOwnerId,
     });
   };
 
@@ -227,7 +228,7 @@ export default function QuizSessionScreen() {
   const handleNextOrFinish = async () => {
     if (saveSessionMutation.isPending) return;
     setSaveError(null);
-    stopPlayback('idle');
+    stopPlayback('idle', { ownerId: playbackOwnerId });
     void stopSpeech();
     const advanced = advanceQuestion();
     if (advanced) return;
@@ -261,7 +262,7 @@ export default function QuizSessionScreen() {
         title={sessionLabel}
         showBack
         onBack={() => {
-          stopPlayback('idle');
+          stopPlayback('idle', { ownerId: playbackOwnerId });
           void stopSpeech();
           router.back();
         }}

@@ -41,6 +41,12 @@ export function PlaybackControls({
         : status === 'stopped'
           ? 'info'
           : 'success';
+  const showToast = Boolean(
+    statusMessage &&
+      status !== 'idle' &&
+      status !== 'validating' &&
+      status !== 'stopping'
+  );
 
   const resolvedSaveLabel = saveLabel ?? (isFavorite ? 'Saved' : 'Save');
 
@@ -87,7 +93,7 @@ export function PlaybackControls({
         ) : null}
       </View>
 
-      {statusMessage ? <Toast message={statusMessage} tone={toastTone} /> : null}
+      {showToast && statusMessage ? <Toast message={statusMessage} tone={toastTone} /> : null}
 
       <Text className="font-body text-body-sm text-on-surface-variant text-center pt-minimal">
         {capabilities?.reason ?? 'Vibration output may vary depending on your device.'}

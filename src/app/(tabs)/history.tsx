@@ -23,7 +23,7 @@ import { Colors } from '@/theme/tokens';
 import { formatRelativeTimestamp, getDateGroupLabel } from '@/utils/date';
 
 export default function HistoryScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_history');
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [clearModalOpen, setClearModalOpen] = useState(false);
@@ -64,7 +64,7 @@ export default function HistoryScreen() {
 
   const handlePlay = async (item: (typeof history)[number]) => {
     if (playbackStatus === 'playing' && activePatternId === item.id) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
     const encoded = encodeSemanticMeaning({
@@ -74,7 +74,10 @@ export default function HistoryScreen() {
       distance: item.distance,
     });
     if (!encoded.playable) return;
-    await playHapticPattern({ ...encoded, patternId: item.id });
+    await playHapticPattern(
+      { ...encoded, patternId: item.id },
+      { ownerId: playbackOwnerId, source: 'user' }
+    );
   };
 
   const handleOpenResult = (item: (typeof history)[number]) => {

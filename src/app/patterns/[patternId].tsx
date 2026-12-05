@@ -30,7 +30,7 @@ import { usePlaybackStore } from '@/store/playbackStore';
 import { Colors } from '@/theme/tokens';
 
 export default function PatternDetailScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_pattern_detail');
   const router = useRouter();
   const { patternId } = useLocalSearchParams<{ patternId: string }>();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -44,6 +44,8 @@ export default function PatternDetailScreen() {
 
   const playbackStatus = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
+  const lastOutcomePatternId = usePlaybackStore((s) => s.lastOutcomePatternId);
+  const lastOutcomeOwnerId = usePlaybackStore((s) => s.lastOutcomeOwnerId);
   const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
   const capabilities = usePlaybackStore((s) => s.capabilities);
@@ -179,16 +181,37 @@ export default function PatternDetailScreen() {
         <PlaybackControls
           isPlaying={isPlaying}
           playable
-          status={activePatternId === pattern.id ? playbackStatus : 'idle'}
-          statusMessage={activePatternId === pattern.id ? statusMessage : null}
+          status={
+            activePatternId === pattern.id ||
+            (lastOutcomeOwnerId === playbackOwnerId && lastOutcomePatternId === pattern.id)
+              ? playbackStatus
+              : 'idle'
+          }
+          statusMessage={
+            activePatternId === pattern.id ||
+            (lastOutcomeOwnerId === playbackOwnerId && lastOutcomePatternId === pattern.id)
+              ? statusMessage
+              : null
+          }
           capabilities={capabilities}
           isFavorite={isFavorite}
           saveLabel={isFavorite ? 'Favourited' : 'Favourite'}
           onPlayOrStop={() => {
-            if (isPlaying) stopPlayback('stopped');
-            else playHapticSegments(pattern.id, pattern.segments);
+            if (isPlaying) {
+              stopPlayback('stopped', { ownerId: playbackOwnerId });
+            } else {
+              void playHapticSegments(pattern.id, pattern.segments, {
+                ownerId: playbackOwnerId,
+                source: 'user',
+              });
+            }
           }}
-          onReplay={() => playHapticSegments(pattern.id, pattern.segments)}
+          onReplay={() => {
+            void playHapticSegments(pattern.id, pattern.segments, {
+              ownerId: playbackOwnerId,
+              source: 'user',
+            });
+          }}
           onSave={() => toggleFav.mutate(pattern.id)}
           onCustomize={handleCustomizeOrEdit}
         />

@@ -27,7 +27,7 @@ import { usePlaybackStore } from '@/store/playbackStore';
 import { Colors } from '@/theme/tokens';
 
 export default function LessonDetailScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_learn_level');
   const router = useRouter();
   const { levelId = 'level-1', lessonId } = useLocalSearchParams<{
     levelId?: string;
@@ -105,7 +105,7 @@ export default function LessonDetailScreen() {
     submittedChoiceIdx !== null ? lesson.choices[submittedChoiceIdx] ?? null : null;
 
   const handleSelectLesson = (idx: number) => {
-    stopPlayback('idle');
+    stopPlayback('idle', { ownerId: playbackOwnerId });
     void stopSpeech();
     setUiState({
       routeKey,
@@ -117,23 +117,35 @@ export default function LessonDetailScreen() {
 
   const handlePlayNormal = async () => {
     if (isPlayingPrimary) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
-    await playEnginePattern(lesson.primaryPattern, { speed: 'normal', source: 'learning' });
+    await playEnginePattern(lesson.primaryPattern, {
+      speed: 'normal',
+      source: 'learning',
+      ownerId: playbackOwnerId,
+    });
   };
 
   const handlePlaySlow = async () => {
-    await playEnginePattern(lesson.primaryPattern, { speed: 'slow', source: 'learning' });
+    await playEnginePattern(lesson.primaryPattern, {
+      speed: 'slow',
+      source: 'learning',
+      ownerId: playbackOwnerId,
+    });
   };
 
   const handlePlayContrast = async () => {
     if (!lesson.contrastPattern) return;
     if (isPlayingContrast) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
-    await playEnginePattern(lesson.contrastPattern, { speed: 'normal', source: 'learning' });
+    await playEnginePattern(lesson.contrastPattern, {
+      speed: 'normal',
+      source: 'learning',
+      ownerId: playbackOwnerId,
+    });
   };
 
   const handleSpeakLesson = async () => {
@@ -166,7 +178,7 @@ export default function LessonDetailScreen() {
   };
 
   const handleNextStep = () => {
-    stopPlayback('idle');
+    stopPlayback('idle', { ownerId: playbackOwnerId });
     void stopSpeech();
     if (lessonIndex + 1 < level.lessons.length) {
       handleSelectLesson(lessonIndex + 1);
@@ -316,7 +328,10 @@ export default function LessonDetailScreen() {
             </View>
           </View>
 
-          {statusMessage && playbackStatus !== 'idle' ? (
+          {statusMessage &&
+          playbackStatus !== 'idle' &&
+          playbackStatus !== 'validating' &&
+          playbackStatus !== 'stopping' ? (
             <Toast
               message={statusMessage}
               tone={

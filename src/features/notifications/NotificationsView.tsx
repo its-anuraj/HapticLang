@@ -90,7 +90,7 @@ function matchesCategoryFilter(category: NotificationCategory, filter: FilterChi
 }
 
 export function NotificationsView({ showBack = true }: { showBack?: boolean }) {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_notifications');
 
   const {
     status,
@@ -532,9 +532,12 @@ export function NotificationsView({ showBack = true }: { showBack?: boolean }) {
                         <Pressable
                           onPress={() => {
                             if (isPlaying) {
-                              stopPlayback('stopped');
+                              stopPlayback('stopped', { ownerId: playbackOwnerId });
                             } else if (item.signalId) {
-                              void playStandardSignal(item.signalId);
+                              void playStandardSignal(item.signalId, {
+                                ownerId: playbackOwnerId,
+                                source: 'user',
+                              });
                             }
                           }}
                           accessibilityRole="button"

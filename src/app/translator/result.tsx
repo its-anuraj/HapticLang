@@ -29,7 +29,7 @@ import { useTranslatorStore } from '@/store/translatorStore';
 import { Colors } from '@/theme/tokens';
 
 export default function HapticResultScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_translator_result');
   const router = useRouter();
   const { generatedPattern, messageInput, aiResult } = useTranslatorStore();
   const { loadPattern } = useEditorStore();
@@ -39,6 +39,8 @@ export default function HapticResultScreen() {
 
   const status = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
+  const lastOutcomePatternId = usePlaybackStore((s) => s.lastOutcomePatternId);
+  const lastOutcomeOwnerId = usePlaybackStore((s) => s.lastOutcomeOwnerId);
   const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
   const capabilities = usePlaybackStore((s) => s.capabilities);
@@ -70,10 +72,10 @@ export default function HapticResultScreen() {
 
   const handlePlayToggle = async () => {
     if (isThisPlaying) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
-    await playHapticPattern(generatedPattern);
+    await playHapticPattern(generatedPattern, { ownerId: playbackOwnerId, source: 'user' });
   };
 
   const cleanMsg = messageInput.trim() || generatedPattern.description;
@@ -218,14 +220,31 @@ export default function HapticResultScreen() {
           <PlaybackControls
             isPlaying={isThisPlaying}
             playable={generatedPattern.playable}
-            status={activePatternId === generatedPattern.patternId ? status : 'idle'}
+            status={
+              activePatternId === generatedPattern.patternId ||
+              (lastOutcomeOwnerId === playbackOwnerId &&
+                lastOutcomePatternId === generatedPattern.patternId)
+                ? status
+                : 'idle'
+            }
             statusMessage={
-              activePatternId === generatedPattern.patternId ? statusMessage : null
+              activePatternId === generatedPattern.patternId ||
+              (lastOutcomeOwnerId === playbackOwnerId &&
+                lastOutcomePatternId === generatedPattern.patternId)
+                ? statusMessage
+                : null
             }
             capabilities={capabilities}
             isFavorite={isFav}
-            onPlayOrStop={handlePlayToggle}
-            onReplay={() => playHapticPattern(generatedPattern)}
+            onPlayOrStop={() => {
+              void handlePlayToggle();
+            }}
+            onReplay={() => {
+              void playHapticPattern(generatedPattern, {
+                ownerId: playbackOwnerId,
+                source: 'user',
+              });
+            }}
             onSave={handleSaveHistory}
             onCustomize={handleCustomize}
             saving={addHistory.isPending || toggleFav.isPending}

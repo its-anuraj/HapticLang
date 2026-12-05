@@ -41,8 +41,10 @@ function AppBootstrap() {
     refreshHardwareCapabilities();
 
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
-        stopPlayback('stopped');
+      if (state === 'background') {
+        stopPlayback('stopped', { onlyIfSourceIn: ['user', 'learning'] });
+      } else if (state === 'active') {
+        refreshHardwareCapabilities();
       }
     });
     return () => sub.remove();

@@ -1,29 +1,28 @@
-import { useCallback, useEffect } from 'react';
-import { AppState } from 'react-native';
+import { useCallback, useId, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { refreshHardwareCapabilities, stopPlayback } from '@/features/haptics/playback/coordinator';
 
 /**
- * Ensures hardware vibration stops cleanly when app goes to background or screen loses focus.
+ * Ensures focused screens probe hardware capabilities on entry and cleanly stop ONLY playback
+ * that belongs to that screen when blurred or unmounted.
+ * Global app-background cancellation is handled once in the root layout so nested screens
+ * never register conflicting AppState listeners.
  */
-export function usePlaybackLifecycle(): void {
-  useEffect(() => {
-    refreshHardwareCapabilities();
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') {
-        stopPlayback('stopped');
-      }
-    });
-    return () => {
-      sub.remove();
-    };
-  }, []);
+export function usePlaybackLifecycle(explicitOwnerId?: string): string {
+  const autoId = useId();
+  const ownerId = useMemo(
+    () => explicitOwnerId ?? `screen_${autoId}`,
+    [autoId, explicitOwnerId]
+  );
 
   useFocusEffect(
     useCallback(() => {
+      refreshHardwareCapabilities();
       return () => {
-        stopPlayback('idle');
+        stopPlayback('idle', { ownerId });
       };
-    }, [])
+    }, [ownerId])
   );
+
+  return ownerId;
 }

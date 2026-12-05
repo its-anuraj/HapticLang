@@ -16,6 +16,8 @@ interface PlaybackState {
   activeRequestId: number | null;
   activeOwnerId: string | null;
   activeSource: PlaybackSource | null;
+  lastOutcomePatternId: string | null;
+  lastOutcomeOwnerId: string | null;
   activeSegmentIndex: number | null;
   activePriority: PlaybackPriority | null;
   queuedCount: number;
@@ -44,6 +46,8 @@ export const usePlaybackStore = create<PlaybackState>((set) => ({
   activeRequestId: null,
   activeOwnerId: null,
   activeSource: null,
+  lastOutcomePatternId: null,
+  lastOutcomeOwnerId: null,
   activeSegmentIndex: null,
   activePriority: null,
   queuedCount: 0,
@@ -66,6 +70,8 @@ export const usePlaybackStore = create<PlaybackState>((set) => ({
       activeRequestId: null,
       activeOwnerId: null,
       activeSource: null,
+      lastOutcomePatternId: null,
+      lastOutcomeOwnerId: null,
       activeSegmentIndex: null,
       activePriority: null,
       queuedCount: 0,

@@ -16,7 +16,7 @@ import { Colors } from '@/theme/tokens';
 import { formatRelativeTimestamp } from '@/utils/date';
 
 export default function PracticeTabScreen() {
-  usePlaybackLifecycle();
+  const playbackOwnerId = usePlaybackLifecycle('screen_practice');
   const router = useRouter();
 
   const { sessions, answers, analytics, patternStats, weakPatterns } = useLearningStats();
@@ -39,7 +39,7 @@ export default function PracticeTabScreen() {
   const handlePreviewWeakPattern = async (patternId: string) => {
     const previewKey = `practice_preview_${patternId}`;
     if (playbackStatus === 'playing' && activePatternId === previewKey) {
-      stopPlayback('stopped');
+      stopPlayback('stopped', { ownerId: playbackOwnerId });
       return;
     }
     const pattern = findOfficialPatternById(patternId);
@@ -47,6 +47,7 @@ export default function PracticeTabScreen() {
     await playHapticSegments(previewKey, pattern.segments, {
       source: 'learning',
       speed: 'slow',
+      ownerId: playbackOwnerId,
     });
   };
 
