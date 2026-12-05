@@ -31,6 +31,7 @@ interface AppHeaderProps {
   badgeTone?: 'mint' | 'sky' | 'warning';
   rightSlot?: React.ReactNode;
   showBrand?: boolean;
+  singleLineTitle?: boolean;
 }
 
 export function AppHeader({
@@ -43,6 +44,7 @@ export function AppHeader({
   badgeTone = 'mint',
   rightSlot,
   showBrand = false,
+  singleLineTitle = false,
 }: AppHeaderProps) {
   const router = useRouter();
   const highContrastMode = usePreferencesStore((s) => s.highContrastMode);
@@ -102,6 +104,8 @@ export function AppHeader({
                   : undefined
               }
               numberOfLines={1}
+              adjustsFontSizeToFit={singleLineTitle}
+              minimumFontScale={singleLineTitle ? 0.72 : undefined}
               accessibilityRole="header"
             >
               {title}
@@ -118,7 +122,7 @@ export function AppHeader({
                       }
                     : undefined
                 }
-                numberOfLines={1}
+                numberOfLines={singleLineTitle ? 2 : 1}
               >
                 {subtitle}
               </Text>
@@ -160,6 +164,9 @@ export function AppHeader({
                   }
                 : undefined
             }
+            numberOfLines={singleLineTitle ? 1 : undefined}
+            adjustsFontSizeToFit={singleLineTitle}
+            minimumFontScale={singleLineTitle ? 0.72 : undefined}
             accessibilityRole="header"
           >
             {title}

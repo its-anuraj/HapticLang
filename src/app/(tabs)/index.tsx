@@ -4,14 +4,12 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { IconButton, PrimaryButton, SectionHeader } from '@/components/ui/Buttons';
-import { ProgressBar } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { EXAMPLE_MESSAGES, findOfficialPatternById, OFFICIAL_PATTERNS } from '@/constants/patterns';
 import { playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
 import {
   useCustomPatterns,
   useFavoritePatternIds,
-  useLearningStats,
   useNotificationEvents,
 } from '@/hooks/useDataQueries';
 import { useDynamicGreeting } from '@/hooks/useDynamicGreeting';
@@ -36,7 +34,6 @@ export default function HomeScreen() {
   const { data: customPatterns = [] } = useCustomPatterns();
   const { data: favoriteIds = [] } = useFavoritePatternIds();
   const { data: notificationEvents = [] } = useNotificationEvents(5);
-  const { analytics } = useLearningStats();
 
   const favoritePatterns = useMemo(() => {
     const all = [...OFFICIAL_PATTERNS, ...customPatterns];
@@ -67,10 +64,6 @@ export default function HomeScreen() {
       source: 'user',
     });
   };
-
-  const learnedCount = analytics.masteredPatternIds.length;
-  const totalOfficial = OFFICIAL_PATTERNS.length;
-  const progressPct = totalOfficial > 0 ? Math.round((learnedCount / totalOfficial) * 100) : 0;
 
   return (
     <ScreenContainer bottomInsetPad={96}>
@@ -230,35 +223,6 @@ export default function HomeScreen() {
               </Text>
             </View>
           </View>
-        </Pressable>
-
-        {/* Learning Progress Snapshot */}
-        <Pressable
-          onPress={() => router.push('/(tabs)/learn')}
-          accessibilityRole="button"
-          accessibilityLabel="View learning progress"
-          className="bg-pure-white border border-border rounded-md p-standard gap-compact active:bg-pale-mint"
-        >
-          <View className="flex-row items-center justify-between">
-            <View>
-              <Text className="font-label text-label-sm text-on-surface-variant">
-                Tactile Vocabulary Progress
-              </Text>
-              <Text className="font-headline text-headline-sm text-on-surface">
-                {learnedCount} / {totalOfficial} patterns practiced
-              </Text>
-            </View>
-            <Text
-              className="font-label-bold text-label-md text-primary"
-              style={{ fontVariant: ['tabular-nums'] }}
-            >
-              {analytics.totalSessions > 0 ? `${analytics.overallAccuracy}% acc` : 'Start'}
-            </Text>
-          </View>
-          <ProgressBar
-            progress={progressPct}
-            accessibilityLabel={`Tactile vocabulary progress ${progressPct}%`}
-          />
         </Pressable>
 
         {/* Favourite Patterns (P1.3) */}

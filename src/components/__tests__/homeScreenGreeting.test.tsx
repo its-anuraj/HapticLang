@@ -3,6 +3,7 @@ import { AppState, AppStateStatus } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import HistoryScreen from '@/app/(tabs)/history';
 import HomeScreen from '@/app/(tabs)/index';
+import LearnTabScreen from '@/app/(tabs)/learn';
 
 const mockPush = jest.fn();
 let appStateListener: ((state: AppStateStatus) => void) | null = null;
@@ -57,12 +58,15 @@ jest.mock('@/hooks/useDataQueries', () => ({
   useCustomPatterns: () => ({ data: [] }),
   useFavoritePatternIds: () => ({ data: ['official_left_turn'] }),
   useNotificationEvents: () => ({ data: [] }),
+  useLessonProgress: () => ({ data: [] }),
   useDeleteHistoryItemMutation: () => ({ mutate: jest.fn(), isPending: false, variables: null }),
   useClearHistoryMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
   useLearningStats: () => ({
+    sessions: [],
+    answers: [],
     analytics: {
       totalSessions: 0,
-      masteredPatternIds: [],
+      masteredPatternIds: ['official_left_turn'],
       overallAccuracy: 0,
       averageResponseTimeMs: 0,
       confusedPatterns: [],
@@ -164,5 +168,30 @@ describe('HomeScreen Header & Dynamic Local Greeting', () => {
     const historyView = await render(<HistoryScreen />);
     expect(historyView.getByText('Translation History')).toBeTruthy();
     expect(historyView.getByText('Your cab is waiting on your left.')).toBeTruthy();
+  });
+
+  it('removes Tactile Vocabulary Progress card from HomeScreen while keeping LearnScreen progress intact', async () => {
+    jest.setSystemTime(new Date(2026, 11, 5, 22, 15, 0));
+
+    const home = await render(<HomeScreen />);
+
+    expect(home.queryByText('Tactile Vocabulary Progress')).toBeNull();
+    expect(home.queryByText(/patterns practiced/i)).toBeNull();
+    expect(home.queryByText('Start')).toBeNull();
+    expect(home.queryByLabelText('View learning progress')).toBeNull();
+    expect(home.queryByLabelText(/Tactile vocabulary progress/i)).toBeNull();
+
+    // Quick Actions and Favourites remain rendered and interactive
+    expect(home.getByText('Quick Actions')).toBeTruthy();
+    expect(home.getByText('Favourites')).toBeTruthy();
+    expect(home.getByText('Left Turn')).toBeTruthy();
+    await fireEvent.press(home.getByText('Start Learning'));
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/learn');
+
+    // Learning Center continues to track and display mastered pattern progress
+    const learnView = await render(<LearnTabScreen />);
+    expect(learnView.getByText('Patterns Learned')).toBeTruthy();
+    expect(learnView.getByLabelText('Curriculum progress 0%')).toBeTruthy();
+    expect(learnView.getByLabelText('Learning progress 4%')).toBeTruthy();
   });
 });

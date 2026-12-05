@@ -213,10 +213,9 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
     <ScreenContainer bottomInsetPad={104}>
       <AppHeader
         title="Create Haptic Message"
-        subtitle="Describe what you want someone to feel."
+        subtitle="Turn your words into a feeling someone can experience."
         showBack={showBack}
-        badgeText={aiResult ? 'Step 2 of 2' : 'Step 1 of 2'}
-        badgeTone="sky"
+        singleLineTitle
       />
 
       <View className="px-section gap-section">
