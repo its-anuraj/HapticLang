@@ -4,6 +4,10 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { PrimaryButton } from '@/components/ui/Buttons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import {
+  ACCESSIBILITY_PROFILE_DEFS,
+  ACCESSIBILITY_PROFILES,
+} from '@/features/accessibility/profiles';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
 
@@ -31,6 +35,8 @@ const SLIDES = [
 export default function OnboardingWelcomeScreen() {
   const router = useRouter();
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
+  const accessibilityProfile = usePreferencesStore((s) => s.accessibilityProfile);
+  const applyAccessibilityProfile = usePreferencesStore((s) => s.applyAccessibilityProfile);
   const [step, setStep] = useState(0);
 
   const safeStep = Math.max(0, Math.min(step, SLIDES.length - 1));
@@ -90,6 +96,39 @@ export default function OnboardingWelcomeScreen() {
         </View>
 
         <View className="gap-compact">
+          <View className="bg-pure-white border border-border rounded-md p-compact gap-sm">
+            <Text className="font-label-bold text-label-sm text-on-surface">
+              Choose Your Accessibility Mode (optional)
+            </Text>
+            <View className="flex-row flex-wrap gap-sm" accessibilityRole="radiogroup">
+              {ACCESSIBILITY_PROFILES.map((id) => {
+                const def = ACCESSIBILITY_PROFILE_DEFS[id];
+                const selected = accessibilityProfile === id;
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => void applyAccessibilityProfile(id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    className={`min-h-10 px-compact py-minimal rounded-full border justify-center ${
+                      selected
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      className={`font-label text-label-sm ${
+                        selected ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {def.shortTitle}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
           <PrimaryButton
             label={safeStep < SLIDES.length - 1 ? 'Continue' : 'Check Device Compatibility'}
             icon="arrow-forward"

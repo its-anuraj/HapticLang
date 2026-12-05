@@ -13,6 +13,7 @@ import {
   refreshHardwareCapabilities,
   stopPlayback,
 } from '@/features/haptics/playback/coordinator';
+import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
@@ -23,11 +24,15 @@ export default function OnboardingPermissionsScreen() {
   const capabilities = usePlaybackStore((s) => s.capabilities);
   const status = usePlaybackStore((s) => s.status);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
+  const notificationStatus = useNotificationStore((s) => s.status);
+  const refreshNotificationStatus = useNotificationStore((s) => s.refreshStatus);
+  const openAccessSettings = useNotificationStore((s) => s.openAccessSettings);
 
   useEffect(() => {
     refreshHardwareCapabilities();
+    void refreshNotificationStatus();
     return () => stopPlayback('idle');
-  }, []);
+  }, [refreshNotificationStatus]);
 
   const handleTestPulse = async () => {
     const sample = encodeSemanticMeaning(OFFICIAL_PATTERNS[0].semantic);
@@ -96,6 +101,30 @@ export default function OnboardingPermissionsScreen() {
               <Toast
                 message={statusMessage}
                 tone={status === 'unsupported' ? 'warning' : 'success'}
+              />
+            ) : null}
+          </View>
+
+          <View className="bg-soft-sky border border-border rounded-md p-standard gap-sm">
+            <View className="flex-row items-center gap-sm">
+              <MaterialIcons name="notifications-active" size={18} color={Colors.onSoftSky} />
+              <Text className="font-label-bold text-label-md text-on-soft-sky">
+                Android Notification Access (Optional)
+              </Text>
+            </View>
+            <Text className="font-body text-body-sm text-on-soft-sky">
+              {!notificationStatus.supported
+                ? 'Live Android notification alerts activate on the Android dev build or APK. You can explore patterns and lessons right now.'
+                : notificationStatus.permissionGranted
+                  ? 'Notification Access is granted — configure your monitored apps anytime in the Notifications tab.'
+                  : 'You can grant Notification Access now or later from the Notifications tab to translate allowed messages locally.'}
+            </Text>
+            {notificationStatus.supported && !notificationStatus.permissionGranted ? (
+              <SecondaryButton
+                label="Open Notification Access Settings"
+                icon="settings"
+                compact
+                onPress={() => void openAccessSettings()}
               />
             ) : null}
           </View>

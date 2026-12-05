@@ -1,14 +1,24 @@
-import React from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { AccessibilityInfo, Pressable, Switch, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { SecondaryButton, SectionHeader } from '@/components/ui/Buttons';
 import { Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import {
+  ACCESSIBILITY_PROFILE_DEFS,
+  ACCESSIBILITY_PROFILES,
+  AccessibilityProfile,
+  TEXT_SCALE_OPTIONS,
+  TextScaleOption,
+} from '@/features/accessibility/profiles';
+import { TalkBackGuideModal } from '@/features/accessibility/TalkBackGuideModal';
+import { useScreenReaderStatus } from '@/features/accessibility/useScreenReaderStatus';
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import { playHapticPattern } from '@/features/haptics/playback/coordinator';
 import { LearningDifficulty } from '@/schemas/learning';
+import { speakAccessible } from '@/services/voice/speechService';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
@@ -28,6 +38,9 @@ const SPEED_OPTIONS: { label: string; value: PatternSpeed }[] = [
 
 export function SettingsView({ showBack = true }: { showBack?: boolean }) {
   const router = useRouter();
+  const screenReaderActive = useScreenReaderStatus();
+  const [guideOpen, setGuideOpen] = useState(false);
+
   const {
     vibrationEnabled,
     vibrationStrength,
@@ -39,13 +52,28 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
     emergencyOverrideQuietHours,
     preferredDifficulty,
     soundFeedbackEnabled,
+    speechFeedbackEnabled,
     reducedMotion,
     hapticPreviewEnabled,
+    accessibilityProfile,
+    textScale,
+    highContrastMode,
     updatePreferences,
+    applyAccessibilityProfile,
   } = usePreferencesStore();
 
   const capabilities = usePlaybackStore((s) => s.capabilities);
   const lastAdaptationNote = usePlaybackStore((s) => s.lastAdaptationNote);
+
+  const handleSelectProfile = async (profileId: AccessibilityProfile) => {
+    await applyAccessibilityProfile(profileId);
+    const def = ACCESSIBILITY_PROFILE_DEFS[profileId];
+    const msg = `${def.title} activated. ${def.description}`;
+    AccessibilityInfo.announceForAccessibility?.(msg);
+    if (def.preset.speechFeedbackEnabled) {
+      void speakAccessible(msg, { force: true });
+    }
+  };
 
   const handlePreviewTest = async () => {
     const sample = encodeSemanticMeaning({
@@ -59,9 +87,162 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
 
   return (
     <ScreenContainer bottomInsetPad={showBack ? 40 : 96}>
-      <AppHeader title="Haptic & Accessibility Settings" showBack={showBack} />
+      <AppHeader
+        title="Settings & Accessibility"
+        subtitle="Tailor touch, contrast, and speech"
+        showBack={showBack}
+        badgeText={ACCESSIBILITY_PROFILE_DEFS[accessibilityProfile].shortTitle}
+        badgeTone="mint"
+      />
 
       <View className="px-section gap-section">
+        {/* Accessibility Profile Hub */}
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
+          <SectionHeader
+            title="Accessibility Profile"
+            actionLabel={screenReaderActive ? 'TalkBack On' : 'TalkBack Guide'}
+            onAction={() => setGuideOpen(true)}
+          />
+          <Text className="font-body text-body-sm text-on-surface-variant">
+            Choose a preset tuned for your sensory preferences, then fine-tune any slider below.
+          </Text>
+
+          <View className="gap-sm">
+            {ACCESSIBILITY_PROFILES.map((id) => {
+              const def = ACCESSIBILITY_PROFILE_DEFS[id];
+              const selected = accessibilityProfile === id;
+              return (
+                <Pressable
+                  key={id}
+                  onPress={() => void handleSelectProfile(id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  accessibilityLabel={`${def.title}. ${def.description}`}
+                  className={`min-h-12 px-compact py-sm rounded-input border flex-row items-center gap-compact ${
+                    selected
+                      ? 'bg-pale-mint border-primary'
+                      : 'bg-surface border-border active:bg-pale-mint'
+                  }`}
+                >
+                  <View
+                    className={`w-10 h-10 rounded-sm items-center justify-center ${
+                      selected ? 'bg-primary' : 'bg-soft-mint'
+                    }`}
+                  >
+                    <MaterialIcons
+                      name={def.icon}
+                      size={20}
+                      color={selected ? Colors.onPrimary : Colors.primary}
+                    />
+                  </View>
+                  <View className="flex-1 gap-minimal">
+                    <Text className="font-label-bold text-label-md text-on-surface">
+                      {def.title}
+                    </Text>
+                    <Text className="font-body text-body-sm text-on-surface-variant">
+                      {def.description}
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
+                    size={22}
+                    color={selected ? Colors.primary : Colors.onSurfaceVariant}
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <SecondaryButton
+            label="Open TalkBack & Tactile Guide"
+            icon="help-outline"
+            tone="mint"
+            compact
+            onPress={() => setGuideOpen(true)}
+          />
+        </View>
+
+        {/* Display, Text Scale & Spoken Output */}
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-standard">
+          <SectionHeader title="Display & Spoken Feedback" />
+
+          <View className="gap-sm">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Text Size Scale
+            </Text>
+            <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+              {TEXT_SCALE_OPTIONS.map((scale: TextScaleOption) => {
+                const active = textScale === scale;
+                const label =
+                  scale === 1.0 ? 'Standard (1.0x)' : scale === 1.15 ? 'Large (1.15x)' : 'XL (1.3x)';
+                return (
+                  <Pressable
+                    key={scale}
+                    onPress={() => void updatePreferences({ textScale: scale })}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    accessibilityLabel={label}
+                    className={`flex-1 min-h-11 px-sm py-sm rounded-input border items-center justify-center ${
+                      active
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      className={`font-label-bold text-label-sm ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {scale === 1.0 ? '1.0x' : scale === 1.15 ? '1.15x' : '1.3x'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View className="flex-row items-center justify-between gap-compact pt-sm border-t border-border">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-label-bold text-label-lg text-on-surface">
+                High Contrast Borders & Text
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Strengthens outlines and darkens key labels for low-vision clarity.
+              </Text>
+            </View>
+            <Switch
+              value={highContrastMode}
+              accessibilityLabel="High Contrast Borders and Text"
+              onValueChange={(val) => {
+                void updatePreferences({ highContrastMode: val });
+                AccessibilityInfo.announceForAccessibility?.(
+                  val ? 'High contrast mode enabled.' : 'Standard contrast mode restored.'
+                );
+              }}
+              trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+              thumbColor={highContrastMode ? Colors.primary : Colors.pureWhite}
+            />
+          </View>
+
+          <View className="flex-row items-center justify-between gap-compact pt-sm border-t border-border">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-label-bold text-label-lg text-on-surface">
+                Spoken Accessibility Feedback (TTS)
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Speak alert fallbacks and quiz answer explanations via expo-speech.
+              </Text>
+            </View>
+            <Switch
+              value={speechFeedbackEnabled}
+              accessibilityLabel="Spoken Accessibility Feedback"
+              onValueChange={(val) => void updatePreferences({ speechFeedbackEnabled: val })}
+              trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+              thumbColor={speechFeedbackEnabled ? Colors.primary : Colors.pureWhite}
+            />
+          </View>
+        </View>
+
         <View className="bg-pure-white border border-border rounded-md p-standard gap-standard">
           <View className="flex-row items-center justify-between gap-compact">
             <View className="flex-1 gap-minimal">
@@ -379,6 +560,11 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
           </View>
         </View>
       </View>
+      <TalkBackGuideModal
+        visible={guideOpen}
+        screenReaderActive={screenReaderActive}
+        onClose={() => setGuideOpen(false)}
+      />
     </ScreenContainer>
   );
 }

@@ -1,5 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import {
+  ACCESSIBILITY_PROFILES,
+  ACCESSIBILITY_PROFILE_DEFS,
+  AccessibilityProfile,
+  TEXT_SCALE_OPTIONS,
+  TextScaleOption,
+} from '@/features/accessibility/profiles';
 import { LearningDifficulty } from '@/schemas/learning';
 import { PatternSpeed } from '@/types/haptics';
 
@@ -17,10 +24,22 @@ export interface UserPreferencesState {
   speechFeedbackEnabled: boolean;
   reducedMotion: boolean;
   hapticPreviewEnabled: boolean;
+  accessibilityProfile: AccessibilityProfile;
+  textScale: TextScaleOption;
+  highContrastMode: boolean;
+  talkBackHintsEnabled: boolean;
   onboardingCompleted: boolean;
   hydrated: boolean;
   hydrate: () => Promise<void>;
-  updatePreferences: (patch: Partial<Omit<UserPreferencesState, 'hydrated' | 'hydrate' | 'updatePreferences'>>) => Promise<void>;
+  updatePreferences: (
+    patch: Partial<
+      Omit<
+        UserPreferencesState,
+        'hydrated' | 'hydrate' | 'updatePreferences' | 'applyAccessibilityProfile'
+      >
+    >
+  ) => Promise<void>;
+  applyAccessibilityProfile: (profile: AccessibilityProfile) => Promise<void>;
 }
 
 const PREFS_STORAGE_KEY = 'hapticlang_user_preferences_v1';
@@ -39,6 +58,10 @@ const DEFAULT_PREFS = {
   speechFeedbackEnabled: false,
   reducedMotion: false,
   hapticPreviewEnabled: true,
+  accessibilityProfile: 'standard' as AccessibilityProfile,
+  textScale: 1.0 as TextScaleOption,
+  highContrastMode: false,
+  talkBackHintsEnabled: true,
   onboardingCompleted: false,
 };
 
@@ -50,6 +73,20 @@ function clampHour(hour: unknown, fallback: number): number {
 function clampRepetition(rep: unknown, fallback: 1 | 2 | 3): 1 | 2 | 3 {
   if (rep === 1 || rep === 2 || rep === 3) return rep;
   return fallback;
+}
+
+function clampTextScale(val: unknown): TextScaleOption {
+  if (typeof val === 'number' && (TEXT_SCALE_OPTIONS as readonly number[]).includes(val)) {
+    return val as TextScaleOption;
+  }
+  return 1.0;
+}
+
+function sanitizeProfile(val: unknown): AccessibilityProfile {
+  if (typeof val === 'string' && (ACCESSIBILITY_PROFILES as readonly string[]).includes(val)) {
+    return val as AccessibilityProfile;
+  }
+  return 'standard';
 }
 
 export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
@@ -80,6 +117,8 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
           defaultRepetition: clampRepetition(parsed.defaultRepetition, 1),
           quietHoursStartHour: clampHour(parsed.quietHoursStartHour, 22),
           quietHoursEndHour: clampHour(parsed.quietHoursEndHour, 7),
+          accessibilityProfile: sanitizeProfile(parsed.accessibilityProfile),
+          textScale: clampTextScale(parsed.textScale),
           hydrated: true,
         });
         return;
@@ -116,6 +155,14 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
       speechFeedbackEnabled: patch.speechFeedbackEnabled ?? current.speechFeedbackEnabled,
       reducedMotion: patch.reducedMotion ?? current.reducedMotion,
       hapticPreviewEnabled: patch.hapticPreviewEnabled ?? current.hapticPreviewEnabled,
+      accessibilityProfile:
+        patch.accessibilityProfile !== undefined
+          ? sanitizeProfile(patch.accessibilityProfile)
+          : current.accessibilityProfile,
+      textScale:
+        patch.textScale !== undefined ? clampTextScale(patch.textScale) : current.textScale,
+      highContrastMode: patch.highContrastMode ?? current.highContrastMode,
+      talkBackHintsEnabled: patch.talkBackHintsEnabled ?? current.talkBackHintsEnabled,
       onboardingCompleted: patch.onboardingCompleted ?? current.onboardingCompleted,
     };
     set(next);
@@ -124,5 +171,13 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
     } catch {
       // Non-fatal persistence warning
     }
+  },
+
+  applyAccessibilityProfile: async (profile) => {
+    const def = ACCESSIBILITY_PROFILE_DEFS[profile];
+    await get().updatePreferences({
+      accessibilityProfile: profile,
+      ...def.preset,
+    });
   },
 }));

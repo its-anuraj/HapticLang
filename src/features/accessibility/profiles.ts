@@ -1,0 +1,166 @@
+import { Colors } from '@/theme/tokens';
+import { PatternSpeed } from '@/types/haptics';
+
+export const ACCESSIBILITY_PROFILES = [
+  'standard',
+  'blind',
+  'deaf_hoh',
+  'touch_first',
+] as const;
+
+export type AccessibilityProfile = (typeof ACCESSIBILITY_PROFILES)[number];
+
+export const TEXT_SCALE_OPTIONS = [1.0, 1.15, 1.3] as const;
+export type TextScaleOption = (typeof TEXT_SCALE_OPTIONS)[number];
+
+export interface AccessibilityProfileDefinition {
+  id: AccessibilityProfile;
+  title: string;
+  shortTitle: string;
+  description: string;
+  icon: 'accessibility-new' | 'visibility-off' | 'hearing-disabled' | 'touch-app';
+  preset: {
+    vibrationEnabled: boolean;
+    vibrationStrength: number;
+    patternSpeed: PatternSpeed;
+    defaultRepetition: 1 | 2 | 3;
+    speechFeedbackEnabled: boolean;
+    highContrastMode: boolean;
+    textScale: TextScaleOption;
+    reducedMotion: boolean;
+    talkBackHintsEnabled: boolean;
+  };
+}
+
+export const ACCESSIBILITY_PROFILE_DEFS: Record<
+  AccessibilityProfile,
+  AccessibilityProfileDefinition
+> = {
+  standard: {
+    id: 'standard',
+    title: 'Standard Mode',
+    shortTitle: 'Standard',
+    description: 'Balanced tactile pulses, normal speed, standard text size, and manual speech.',
+    icon: 'accessibility-new',
+    preset: {
+      vibrationEnabled: true,
+      vibrationStrength: 1.0,
+      patternSpeed: 'normal',
+      defaultRepetition: 1,
+      speechFeedbackEnabled: false,
+      highContrastMode: false,
+      textScale: 1.0,
+      reducedMotion: false,
+      talkBackHintsEnabled: true,
+    },
+  },
+  blind: {
+    id: 'blind',
+    title: 'Blind & Low Vision',
+    shortTitle: 'Blind',
+    description:
+      'Enables spoken TTS summaries, TalkBack hints, larger text (1.15x), and high-contrast borders.',
+    icon: 'visibility-off',
+    preset: {
+      vibrationEnabled: true,
+      vibrationStrength: 1.0,
+      patternSpeed: 'normal',
+      defaultRepetition: 1,
+      speechFeedbackEnabled: true,
+      highContrastMode: true,
+      textScale: 1.15,
+      reducedMotion: false,
+      talkBackHintsEnabled: true,
+    },
+  },
+  deaf_hoh: {
+    id: 'deaf_hoh',
+    title: 'Deaf & Hard of Hearing',
+    shortTitle: 'Deaf / HoH',
+    description:
+      'Full-strength tactile pulses repeated 2x by default with crisp visual timelines and muted speech.',
+    icon: 'hearing-disabled',
+    preset: {
+      vibrationEnabled: true,
+      vibrationStrength: 1.0,
+      patternSpeed: 'normal',
+      defaultRepetition: 2,
+      speechFeedbackEnabled: false,
+      highContrastMode: false,
+      textScale: 1.0,
+      reducedMotion: false,
+      talkBackHintsEnabled: true,
+    },
+  },
+  touch_first: {
+    id: 'touch_first',
+    title: 'Combined / Touch-First',
+    shortTitle: 'Touch-First',
+    description:
+      'Slower clear pulse spacing (0.75x), 2x repetition, max contrast borders, reduced motion, and 1.3x text.',
+    icon: 'touch-app',
+    preset: {
+      vibrationEnabled: true,
+      vibrationStrength: 1.0,
+      patternSpeed: 'slow',
+      defaultRepetition: 2,
+      speechFeedbackEnabled: false,
+      highContrastMode: true,
+      textScale: 1.3,
+      reducedMotion: true,
+      talkBackHintsEnabled: true,
+    },
+  },
+};
+
+export interface AccessibleThemeTokens {
+  highContrast: boolean;
+  textScale: TextScaleOption;
+  surfaceBg: string;
+  cardBg: string;
+  cardAltBg: string;
+  borderColor: string;
+  borderWidth: number;
+  primaryBg: string;
+  onPrimaryText: string;
+  primaryText: string;
+  secondaryText: string;
+  scaleFont: (basePx: number) => number;
+}
+
+export function getAccessibleTheme(
+  highContrastMode: boolean,
+  textScale: TextScaleOption = 1.0
+): AccessibleThemeTokens {
+  if (highContrastMode) {
+    return {
+      highContrast: true,
+      textScale,
+      surfaceBg: '#FFFFFF',
+      cardBg: '#FFFFFF',
+      cardAltBg: '#EAF4EE',
+      borderColor: '#0F241A',
+      borderWidth: 2,
+      primaryBg: '#0B4F30',
+      onPrimaryText: '#FFFFFF',
+      primaryText: '#0A1A12',
+      secondaryText: '#1D3328',
+      scaleFont: (basePx: number) => Math.round(basePx * textScale),
+    };
+  }
+
+  return {
+    highContrast: false,
+    textScale,
+    surfaceBg: Colors.surface,
+    cardBg: Colors.pureWhite,
+    cardAltBg: Colors.paleMint,
+    borderColor: Colors.border,
+    borderWidth: 1,
+    primaryBg: Colors.primary,
+    onPrimaryText: Colors.onPrimary,
+    primaryText: Colors.onSurface,
+    secondaryText: Colors.onSurfaceVariant,
+    scaleFont: (basePx: number) => Math.round(basePx * textScale),
+  };
+}

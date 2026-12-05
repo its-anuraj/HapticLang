@@ -2,7 +2,8 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Colors } from '@/theme/tokens';
+import { getAccessibleTheme } from '@/features/accessibility/profiles';
+import { usePreferencesStore } from '@/store/preferencesStore';
 
 export function HapticLangLogoMark({ size = 40 }: { size?: number }) {
   return (
@@ -44,6 +45,9 @@ export function AppHeader({
   showBrand = false,
 }: AppHeaderProps) {
   const router = useRouter();
+  const highContrastMode = usePreferencesStore((s) => s.highContrastMode);
+  const textScale = usePreferencesStore((s) => s.textScale);
+  const a11yTheme = getAccessibleTheme(highContrastMode, textScale);
 
   const handleBack = () => {
     if (onBack) {
@@ -76,20 +80,46 @@ export function AppHeader({
             onPress={handleBack}
             accessibilityRole="button"
             accessibilityLabel={backLabel}
+            style={
+              highContrastMode
+                ? { borderColor: a11yTheme.borderColor, borderWidth: 2 }
+                : undefined
+            }
             className="w-11 h-11 rounded-full bg-pale-mint border border-border items-center justify-center active:bg-soft-mint"
           >
-            <MaterialIcons name="arrow-back" size={20} color={Colors.primary} />
+            <MaterialIcons name="arrow-back" size={20} color={a11yTheme.primaryBg} />
           </Pressable>
           <View className="flex-1">
             <Text
               className="font-headline text-headline-md text-on-surface"
+              style={
+                textScale !== 1.0 || highContrastMode
+                  ? {
+                      fontSize: a11yTheme.scaleFont(21),
+                      lineHeight: a11yTheme.scaleFont(28),
+                      color: a11yTheme.primaryText,
+                    }
+                  : undefined
+              }
               numberOfLines={1}
               accessibilityRole="header"
             >
               {title}
             </Text>
             {subtitle ? (
-              <Text className="font-body text-body-sm text-on-surface-variant" numberOfLines={1}>
+              <Text
+                className="font-body text-body-sm text-on-surface-variant"
+                style={
+                  textScale !== 1.0 || highContrastMode
+                    ? {
+                        fontSize: a11yTheme.scaleFont(13),
+                        lineHeight: a11yTheme.scaleFont(19),
+                        color: a11yTheme.secondaryText,
+                      }
+                    : undefined
+                }
+                numberOfLines={1}
+              >
                 {subtitle}
               </Text>
             ) : null}
@@ -121,12 +151,34 @@ export function AppHeader({
         <View className="flex-1 gap-minimal">
           <Text
             className="font-headline text-headline-lg text-on-surface"
+            style={
+              textScale !== 1.0 || highContrastMode
+                ? {
+                    fontSize: a11yTheme.scaleFont(26),
+                    lineHeight: a11yTheme.scaleFont(34),
+                    color: a11yTheme.primaryText,
+                  }
+                : undefined
+            }
             accessibilityRole="header"
           >
             {title}
           </Text>
           {subtitle ? (
-            <Text className="font-body text-body-md text-on-surface-variant">{subtitle}</Text>
+            <Text
+              className="font-body text-body-md text-on-surface-variant"
+              style={
+                textScale !== 1.0 || highContrastMode
+                  ? {
+                      fontSize: a11yTheme.scaleFont(15),
+                      lineHeight: a11yTheme.scaleFont(22),
+                      color: a11yTheme.secondaryText,
+                    }
+                  : undefined
+              }
+            >
+              {subtitle}
+            </Text>
           ) : null}
         </View>
         {!showBrand && badgeText ? (

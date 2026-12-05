@@ -40,6 +40,7 @@ HapticLang/
 │   ├── constants/                   # Codebook constants, official pattern catalog seed, copy
 │   ├── database/                    # SQLite schema, migrations, typed repositories (history, customPatterns, favorites, learning, syncQueue)
 │   ├── features/
+│   │   ├── accessibility/           # Sensory profiles, contrast/scale tokens, TalkBack detector & guide modal
 │   │   ├── auth/                    # Clerk integration helpers & auth gate hooks
 │   │   ├── haptics/
 │   │   │   ├── codebook/            # v1.0 codebook tables & metadata

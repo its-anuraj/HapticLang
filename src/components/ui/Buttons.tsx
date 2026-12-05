@@ -1,6 +1,8 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { getAccessibleTheme } from '@/features/accessibility/profiles';
+import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
 
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
@@ -26,6 +28,9 @@ export function PrimaryButton({
   accessibilityHint,
   testID,
 }: PrimaryButtonProps) {
+  const highContrastMode = usePreferencesStore((s) => s.highContrastMode);
+  const textScale = usePreferencesStore((s) => s.textScale);
+  const a11yTheme = getAccessibleTheme(highContrastMode, textScale);
   const isDisabled = disabled || loading;
   const bgClass =
     variant === 'danger'
@@ -43,6 +48,15 @@ export function PrimaryButton({
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
+      style={
+        highContrastMode && variant === 'primary'
+          ? {
+              backgroundColor: a11yTheme.primaryBg,
+              borderColor: a11yTheme.borderColor,
+              borderWidth: 2,
+            }
+          : undefined
+      }
       className={`min-h-12 px-lg py-compact rounded-input flex-row items-center justify-center gap-sm ${bgClass} ${
         isDisabled ? 'opacity-50' : ''
       }`}
@@ -52,7 +66,16 @@ export function PrimaryButton({
       ) : icon ? (
         <MaterialIcons name={icon} size={20} color={iconColor} />
       ) : null}
-      <Text className={`font-label-bold text-label-lg ${textClass}`}>{label}</Text>
+      <Text
+        className={`font-label-bold text-label-lg ${textClass}`}
+        style={
+          textScale !== 1.0
+            ? { fontSize: a11yTheme.scaleFont(15), lineHeight: a11yTheme.scaleFont(20) }
+            : undefined
+        }
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -78,6 +101,9 @@ export function SecondaryButton({
   accessibilityHint,
   testID,
 }: SecondaryButtonProps) {
+  const highContrastMode = usePreferencesStore((s) => s.highContrastMode);
+  const textScale = usePreferencesStore((s) => s.textScale);
+  const a11yTheme = getAccessibleTheme(highContrastMode, textScale);
   const bgClass =
     tone === 'mint'
       ? 'bg-pale-mint border-border active:bg-soft-mint'
@@ -86,7 +112,12 @@ export function SecondaryButton({
         : 'bg-pure-white border-border active:bg-pale-mint';
   const textColorClass =
     tone === 'danger' ? 'text-error' : tone === 'mint' ? 'text-on-soft-mint' : 'text-primary';
-  const iconColor = tone === 'danger' ? Colors.error : Colors.primary;
+  const iconColor =
+    tone === 'danger'
+      ? Colors.error
+      : highContrastMode
+        ? a11yTheme.primaryBg
+        : Colors.primary;
 
   return (
     <Pressable
@@ -97,12 +128,28 @@ export function SecondaryButton({
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
+      style={
+        highContrastMode && tone !== 'danger'
+          ? { borderColor: a11yTheme.borderColor, borderWidth: 2 }
+          : undefined
+      }
       className={`${compact ? 'min-h-11 px-compact py-sm' : 'min-h-12 px-standard py-compact'} rounded-input border flex-row items-center justify-center gap-sm ${bgClass} ${
         disabled ? 'opacity-50' : ''
       }`}
     >
       {icon ? <MaterialIcons name={icon} size={18} color={iconColor} /> : null}
-      <Text className={`font-label-bold ${compact ? 'text-label-md' : 'text-label-lg'} ${textColorClass}`}>
+      <Text
+        className={`font-label-bold ${compact ? 'text-label-md' : 'text-label-lg'} ${textColorClass}`}
+        style={
+          textScale !== 1.0 || (highContrastMode && tone !== 'danger')
+            ? {
+                fontSize: a11yTheme.scaleFont(compact ? 13 : 15),
+                lineHeight: a11yTheme.scaleFont(compact ? 18 : 20),
+                color: highContrastMode && tone !== 'danger' ? a11yTheme.primaryBg : undefined,
+              }
+            : undefined
+        }
+      >
         {label}
       </Text>
     </Pressable>
@@ -160,9 +207,25 @@ export function SectionHeader({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const highContrastMode = usePreferencesStore((s) => s.highContrastMode);
+  const textScale = usePreferencesStore((s) => s.textScale);
+  const a11yTheme = getAccessibleTheme(highContrastMode, textScale);
+
   return (
     <View className="flex-row items-center justify-between">
-      <Text className="font-headline text-headline-sm text-on-surface" accessibilityRole="header">
+      <Text
+        className="font-headline text-headline-sm text-on-surface"
+        style={
+          textScale !== 1.0 || highContrastMode
+            ? {
+                fontSize: a11yTheme.scaleFont(17),
+                lineHeight: a11yTheme.scaleFont(24),
+                color: a11yTheme.primaryText,
+              }
+            : undefined
+        }
+        accessibilityRole="header"
+      >
         {title}
       </Text>
       {actionLabel && onAction ? (
@@ -172,7 +235,19 @@ export function SectionHeader({
           accessibilityLabel={actionLabel}
           className="min-h-9 justify-center px-sm"
         >
-          <Text className="font-label text-label-md text-primary">{actionLabel}</Text>
+          <Text
+            className="font-label text-label-md text-primary"
+            style={
+              textScale !== 1.0 || highContrastMode
+                ? {
+                    fontSize: a11yTheme.scaleFont(13),
+                    color: a11yTheme.primaryBg,
+                  }
+                : undefined
+            }
+          >
+            {actionLabel}
+          </Text>
         </Pressable>
       ) : null}
     </View>
