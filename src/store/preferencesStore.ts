@@ -4,6 +4,10 @@ import {
   ACCESSIBILITY_PROFILES,
   ACCESSIBILITY_PROFILE_DEFS,
   AccessibilityProfile,
+  SPEECH_LANGUAGE_OPTIONS,
+  SPEECH_RATE_OPTIONS,
+  SpeechLanguageOption,
+  SpeechRateOption,
   TEXT_SCALE_OPTIONS,
   TextScaleOption,
 } from '@/features/accessibility/profiles';
@@ -22,6 +26,10 @@ export interface UserPreferencesState {
   preferredDifficulty: LearningDifficulty;
   soundFeedbackEnabled: boolean;
   speechFeedbackEnabled: boolean;
+  autoSpeakImportant: boolean;
+  voiceInputEnabled: boolean;
+  speechRate: SpeechRateOption;
+  speechLanguage: SpeechLanguageOption;
   reducedMotion: boolean;
   hapticPreviewEnabled: boolean;
   accessibilityProfile: AccessibilityProfile;
@@ -56,6 +64,10 @@ const DEFAULT_PREFS = {
   preferredDifficulty: 'beginner' as LearningDifficulty,
   soundFeedbackEnabled: false,
   speechFeedbackEnabled: false,
+  autoSpeakImportant: false,
+  voiceInputEnabled: true,
+  speechRate: 1.0 as SpeechRateOption,
+  speechLanguage: 'en-US' as SpeechLanguageOption,
   reducedMotion: false,
   hapticPreviewEnabled: true,
   accessibilityProfile: 'standard' as AccessibilityProfile,
@@ -80,6 +92,22 @@ function clampTextScale(val: unknown): TextScaleOption {
     return val as TextScaleOption;
   }
   return 1.0;
+}
+
+function clampSpeechRate(val: unknown): SpeechRateOption {
+  const allowed = SPEECH_RATE_OPTIONS.map((o) => o.value) as readonly number[];
+  if (typeof val === 'number' && allowed.includes(val)) {
+    return val as SpeechRateOption;
+  }
+  return 1.0;
+}
+
+function sanitizeSpeechLanguage(val: unknown): SpeechLanguageOption {
+  const allowed = SPEECH_LANGUAGE_OPTIONS.map((o) => o.value) as readonly string[];
+  if (typeof val === 'string' && allowed.includes(val)) {
+    return val as SpeechLanguageOption;
+  }
+  return 'en-US';
 }
 
 function sanitizeProfile(val: unknown): AccessibilityProfile {
@@ -119,6 +147,8 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
           quietHoursEndHour: clampHour(parsed.quietHoursEndHour, 7),
           accessibilityProfile: sanitizeProfile(parsed.accessibilityProfile),
           textScale: clampTextScale(parsed.textScale),
+          speechRate: clampSpeechRate(parsed.speechRate),
+          speechLanguage: sanitizeSpeechLanguage(parsed.speechLanguage),
           hydrated: true,
         });
         return;
@@ -153,6 +183,16 @@ export const usePreferencesStore = create<UserPreferencesState>((set, get) => ({
       preferredDifficulty: patch.preferredDifficulty ?? current.preferredDifficulty,
       soundFeedbackEnabled: patch.soundFeedbackEnabled ?? current.soundFeedbackEnabled,
       speechFeedbackEnabled: patch.speechFeedbackEnabled ?? current.speechFeedbackEnabled,
+      autoSpeakImportant: patch.autoSpeakImportant ?? current.autoSpeakImportant,
+      voiceInputEnabled: patch.voiceInputEnabled ?? current.voiceInputEnabled,
+      speechRate:
+        patch.speechRate !== undefined
+          ? clampSpeechRate(patch.speechRate)
+          : current.speechRate,
+      speechLanguage:
+        patch.speechLanguage !== undefined
+          ? sanitizeSpeechLanguage(patch.speechLanguage)
+          : current.speechLanguage,
       reducedMotion: patch.reducedMotion ?? current.reducedMotion,
       hapticPreviewEnabled: patch.hapticPreviewEnabled ?? current.hapticPreviewEnabled,
       accessibilityProfile:

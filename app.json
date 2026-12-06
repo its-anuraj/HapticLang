@@ -43,7 +43,13 @@
       "expo-font",
       "@clerk/expo",
       "./plugins/withShortCxxPath.js",
-      "expo-speech-recognition"
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "HapticLang uses the microphone only when you tap a voice button to transcribe spoken messages or execute supported voice commands.",
+          "speechRecognitionPermission": "Allow speech recognition so HapticLang can convert spoken words into text without storing raw audio recordings."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

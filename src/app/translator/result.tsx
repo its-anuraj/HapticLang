@@ -7,6 +7,7 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { SecondaryButton } from '@/components/ui/Buttons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { Toast } from '@/components/ui/InteractiveControls';
+import { SpeakerButton } from '@/features/accessibility/components/AudioAccessibilityControls';
 import {
   DIRECTION_LABELS,
   DISTANCE_LABELS,
@@ -70,6 +71,15 @@ export default function HapticResultScreen() {
   const isThisPlaying =
     status === 'playing' && activePatternId === generatedPattern.patternId;
   const isFav = favoriteIds.includes(generatedPattern.patternId);
+
+  const resultSpeechSummary = [
+    `${generatedPattern.name}. ${generatedPattern.category}.`,
+    generatedPattern.description,
+    generatedPattern.pulseSequenceText ? `Pulse sequence: ${generatedPattern.pulseSequenceText}.` : '',
+    mappedOutcome?.hardwareLimitationNote ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const handlePlayToggle = async () => {
     if (isThisPlaying) {
@@ -169,6 +179,17 @@ export default function HapticResultScreen() {
                 color={Colors.primary}
               />
             </View>
+          </View>
+
+          <View className="flex-row justify-start">
+            <SpeakerButton
+              speechId={`result_${generatedPattern.patternId}`}
+              ownerId={playbackOwnerId}
+              text={resultSpeechSummary}
+              label="Speak Pattern"
+              compact
+              accessibilityLabel="Speak haptic pattern description and pulse rhythm"
+            />
           </View>
 
           <View className="flex-row flex-wrap gap-sm pt-sm border-t border-border">

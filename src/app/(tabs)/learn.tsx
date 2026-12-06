@@ -1,18 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { PrimaryButton, SecondaryButton, SectionHeader } from '@/components/ui/Buttons';
-import { ProgressBar } from '@/components/ui/InteractiveControls';
+import { ProgressBar, Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { OFFICIAL_PATTERNS } from '@/constants/patterns';
+import { announceAccessibilityMessage } from '@/features/accessibility/accessibilityService';
+import {
+  ListeningIndicator,
+  MicrophoneButton,
+  SpeakerButton,
+} from '@/features/accessibility/components/AudioAccessibilityControls';
 import {
   computeCurriculumOverview,
   HAPTIC_CURRICULUM_LEVELS,
 } from '@/features/learning/curriculum';
+import { parseLearnVoiceCommand } from '@/features/voice/voiceCommands';
 import { useLearningStats, useLessonProgress } from '@/hooks/useDataQueries';
 import { LearningDifficulty } from '@/schemas/learning';
+import { stopAllVoiceAndAudio, stopSpeech } from '@/services/voice/speechService';
 import { useLearningStore } from '@/store/learningStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
@@ -50,6 +58,14 @@ export default function LearnScreen() {
   const preferredDifficulty = usePreferencesStore((s) => s.preferredDifficulty);
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences);
   const startNewSession = useLearningStore((s) => s.startNewSession);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      void stopAllVoiceAndAudio('screen_learn');
+      void stopAllVoiceAndAudio('screen_learn_voice');
+    };
+  }, []);
 
   const selectedDiff = preferredDifficulty;
   const { sessions, analytics } = useLearningStats();
@@ -68,6 +84,42 @@ export default function LearnScreen() {
   const handleStart = () => {
     startNewSession(selectedDiff, meta.questionCount);
     router.push('/quiz/session');
+  };
+
+  const handleLearnVoiceCommand = (transcript: string) => {
+    const cmd = parseLearnVoiceCommand(transcript);
+    setVoiceNotice(null);
+    switch (cmd.type) {
+      case 'start_lesson':
+        announceAccessibilityMessage(cmd.label);
+        router.push(
+          `/learn/${curriculumOverview.recommendedLevelId}?lessonId=${curriculumOverview.recommendedLessonId}` as never
+        );
+        break;
+      case 'start_quiz':
+        announceAccessibilityMessage(cmd.label);
+        handleStart();
+        break;
+      case 'select_difficulty':
+        handleSelectDifficulty(cmd.difficulty);
+        setVoiceNotice(cmd.label);
+        announceAccessibilityMessage(cmd.label);
+        break;
+      case 'open_library':
+        announceAccessibilityMessage(cmd.label);
+        router.push('/patterns');
+        break;
+      case 'go_back':
+        router.back();
+        break;
+      case 'stop':
+        void stopSpeech({ ownerId: 'screen_learn' });
+        break;
+      case 'unsupported':
+        setVoiceNotice(cmd.reason);
+        announceAccessibilityMessage(cmd.reason);
+        break;
+    }
   };
 
   return (
@@ -107,6 +159,26 @@ export default function LearnScreen() {
               </Text>
             </View>
           </View>
+
+          <View className="flex-row flex-wrap items-center justify-between gap-sm">
+            <SpeakerButton
+              speechId="learn_overview_speech"
+              ownerId="screen_learn"
+              text={`Learn Haptic Language. ${curriculumOverview.completedLessons} of ${curriculumOverview.totalLessons} guided lessons completed. ${learnedCount} of ${totalCount} official patterns mastered. Selected practice mode: ${meta.label}, ${meta.title}.`}
+              label="Speak Overview"
+              compact
+              accessibilityLabel="Speak learning progress and recommended next lesson"
+            />
+            <MicrophoneButton
+              ownerId="screen_learn_voice"
+              label="Voice Command"
+              compact
+              onFinalTranscript={handleLearnVoiceCommand}
+            />
+          </View>
+
+          <ListeningIndicator ownerId="screen_learn_voice" />
+          {voiceNotice ? <Toast message={voiceNotice} tone="info" /> : null}
 
           <ProgressBar
             progress={curriculumOverview.percentComplete}
@@ -299,6 +371,14 @@ export default function LearnScreen() {
                 {meta.questionCount} tactile exercises
               </Text>
             </View>
+            <SpeakerButton
+              speechId={`learn_mode_${selectedDiff}`}
+              ownerId="screen_learn"
+              text={`${meta.label} mode: ${meta.title}. ${meta.summary} ${meta.questionCount} tactile exercises.`}
+              iconOnly
+              compact
+              accessibilityLabel={`Speak ${meta.label} mode details`}
+            />
           </View>
 
           <Text className="font-body text-body-md text-on-surface-variant">{meta.summary}</Text>

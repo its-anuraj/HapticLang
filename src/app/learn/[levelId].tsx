@@ -7,6 +7,13 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { PrimaryButton, SecondaryButton, SectionHeader } from '@/components/ui/Buttons';
 import { ProgressBar, QuizOption, Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { announceAccessibilityMessage } from '@/features/accessibility/accessibilityService';
+import {
+  ListeningIndicator,
+  MicrophoneButton,
+  SpeakerButton,
+  SpeechPlaybackControls,
+} from '@/features/accessibility/components/AudioAccessibilityControls';
 import { PulseTimeline } from '@/features/haptics/components/PulseTimeline';
 import {
   playEnginePattern,
@@ -17,13 +24,15 @@ import {
   getCurriculumLevelById,
   HAPTIC_CURRICULUM_LEVELS,
 } from '@/features/learning/curriculum';
+import { parseSessionVoiceCommand } from '@/features/voice/voiceCommands';
 import {
   useLessonProgress,
   useRecordLessonProgressMutation,
 } from '@/hooks/useDataQueries';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
-import { speakAccessible, stopSpeech } from '@/services/voice/speechService';
+import { speakAccessible, stopAllVoiceAndAudio, stopSpeech } from '@/services/voice/speechService';
 import { usePlaybackStore } from '@/store/playbackStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
 
 export default function LessonDetailScreen() {
@@ -42,6 +51,9 @@ export default function LessonDetailScreen() {
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
   const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
+  const autoSpeakImportant = usePreferencesStore((s) => s.autoSpeakImportant);
+  const speechFeedbackEnabled = usePreferencesStore((s) => s.speechFeedbackEnabled);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const initialIdx = useMemo(() => {
     if (!level || !lessonId) return 0;
@@ -69,9 +81,10 @@ export default function LessonDetailScreen() {
 
   useEffect(() => {
     return () => {
-      void stopSpeech();
+      void stopAllVoiceAndAudio(playbackOwnerId);
+      void stopAllVoiceAndAudio('screen_learn_level_voice');
     };
-  }, []);
+  }, [playbackOwnerId]);
 
   if (!level) {
     return (
@@ -106,7 +119,9 @@ export default function LessonDetailScreen() {
 
   const handleSelectLesson = (idx: number) => {
     stopPlayback('idle', { ownerId: playbackOwnerId });
-    void stopSpeech();
+    void stopAllVoiceAndAudio(playbackOwnerId);
+    void stopAllVoiceAndAudio('screen_learn_level_voice');
+    setVoiceNotice(null);
     setUiState({
       routeKey,
       lessonIndex: idx,
@@ -148,11 +163,17 @@ export default function LessonDetailScreen() {
     });
   };
 
-  const handleSpeakLesson = async () => {
-    await speakAccessible(
-      `${lesson.spokenScript} ${lesson.feelingHint}`,
-      { force: true }
-    );
+  const lessonSpeechScript = `${lesson.spokenScript} ${lesson.feelingHint}`;
+  const questionSpeechScript = `Practice Check: ${lesson.questionPrompt}. ${lesson.choices
+    .map((c, idx) => `Option ${idx + 1}: ${c.label}`)
+    .join('. ')}`;
+
+  const handleSpeakQuestion = async () => {
+    await speakAccessible(questionSpeechScript, {
+      id: `lesson_q_${lesson.lessonId}`,
+      ownerId: playbackOwnerId,
+      force: true,
+    });
   };
 
   const handleSubmitChoice = async (choiceIndex: number) => {
@@ -167,7 +188,13 @@ export default function LessonDetailScreen() {
     });
 
     AccessibilityInfo.announceForAccessibility?.(choice.feedback);
-    void speakAccessible(choice.feedback, { force: false });
+    if (speechFeedbackEnabled || autoSpeakImportant) {
+      void speakAccessible(choice.feedback, {
+        id: `lesson_feedback_${lesson.lessonId}`,
+        ownerId: playbackOwnerId,
+        force: autoSpeakImportant,
+      });
+    }
 
     await recordAttemptMutation.mutateAsync({
       lessonId: lesson.lessonId,
@@ -179,7 +206,8 @@ export default function LessonDetailScreen() {
 
   const handleNextStep = () => {
     stopPlayback('idle', { ownerId: playbackOwnerId });
-    void stopSpeech();
+    void stopAllVoiceAndAudio(playbackOwnerId);
+    void stopAllVoiceAndAudio('screen_learn_level_voice');
     if (lessonIndex + 1 < level.lessons.length) {
       handleSelectLesson(lessonIndex + 1);
       return;
@@ -191,6 +219,52 @@ export default function LessonDetailScreen() {
       router.replace(`/learn/${nextLevel.id}` as never);
     } else {
       router.replace('/(tabs)/learn');
+    }
+  };
+
+  const handleLessonVoiceCommand = (transcript: string) => {
+    const cmd = parseSessionVoiceCommand(transcript);
+    setVoiceNotice(null);
+    switch (cmd.type) {
+      case 'play_pattern':
+        void handlePlayNormal();
+        break;
+      case 'repeat_slower':
+        void handlePlaySlow();
+        break;
+      case 'repeat_question':
+        void handleSpeakQuestion();
+        break;
+      case 'select_option':
+        if (cmd.index >= 0 && cmd.index < lesson.choices.length) {
+          void handleSubmitChoice(cmd.index);
+          setVoiceNotice(`Selected Option ${cmd.index + 1}: ${lesson.choices[cmd.index].label}`);
+        } else {
+          setVoiceNotice(`Option ${cmd.index + 1} does not exist in this lesson.`);
+        }
+        break;
+      case 'next':
+        handleNextStep();
+        break;
+      case 'previous':
+        if (lessonIndex > 0) {
+          handleSelectLesson(lessonIndex - 1);
+        } else {
+          setVoiceNotice('Already on Lesson 1 of this level.');
+        }
+        break;
+      case 'go_back':
+        void stopAllVoiceAndAudio(playbackOwnerId);
+        router.back();
+        break;
+      case 'stop':
+        stopPlayback('stopped', { ownerId: playbackOwnerId });
+        void stopSpeech({ ownerId: playbackOwnerId });
+        break;
+      case 'unsupported':
+        setVoiceNotice(cmd.reason);
+        announceAccessibilityMessage(cmd.reason);
+        break;
     }
   };
 
@@ -308,25 +382,20 @@ export default function LessonDetailScreen() {
             onPress={() => void handlePlayNormal()}
           />
 
-          <View className="flex-row gap-sm">
-            <View className="flex-1">
-              <SecondaryButton
-                label="Repeat Slower"
-                icon="slow-motion-video"
-                tone="mint"
-                compact
-                onPress={() => void handlePlaySlow()}
-              />
-            </View>
-            <View className="flex-1">
-              <SecondaryButton
-                label="Speak Guide"
-                icon="record-voice-over"
-                compact
-                onPress={() => void handleSpeakLesson()}
-              />
-            </View>
-          </View>
+          <SecondaryButton
+            label="Repeat Slower"
+            icon="slow-motion-video"
+            tone="mint"
+            compact
+            onPress={() => void handlePlaySlow()}
+          />
+
+          <SpeechPlaybackControls
+            speechId={`lesson_guide_${lesson.lessonId}`}
+            ownerId={playbackOwnerId}
+            text={lessonSpeechScript}
+            playLabel="Speak Guide"
+          />
 
           {statusMessage &&
           playbackStatus !== 'idle' &&
@@ -348,7 +417,19 @@ export default function LessonDetailScreen() {
         {/* Contrast Pair Comparison */}
         {lesson.contrastPattern && lesson.contrastExplanation ? (
           <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
-            <SectionHeader title={`Compare Contrast: ${lesson.contrastPattern.name}`} />
+            <View className="flex-row items-center justify-between gap-sm">
+              <View className="flex-1">
+                <SectionHeader title={`Compare Contrast: ${lesson.contrastPattern.name}`} />
+              </View>
+              <SpeakerButton
+                speechId={`contrast_${lesson.lessonId}`}
+                ownerId={playbackOwnerId}
+                text={`Compare contrast ${lesson.contrastPattern.name}. ${lesson.contrastExplanation} Sequence: ${lesson.contrastPattern.pulseSequenceText}.`}
+                iconOnly
+                compact
+                accessibilityLabel="Speak contrast pattern comparison"
+              />
+            </View>
             <Text className="font-body text-body-sm text-on-surface-variant">
               {lesson.contrastExplanation}
             </Text>
@@ -378,7 +459,32 @@ export default function LessonDetailScreen() {
 
         {/* Interactive Mini Check Exercise */}
         <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
-          <SectionHeader title="Practice Check" />
+          <View className="flex-row items-center justify-between gap-sm">
+            <View className="flex-1">
+              <SectionHeader title="Practice Check" />
+            </View>
+            <View className="flex-row items-center gap-xs">
+              <SpeakerButton
+                speechId={`lesson_q_${lesson.lessonId}`}
+                ownerId={playbackOwnerId}
+                text={questionSpeechScript}
+                iconOnly
+                compact
+                accessibilityLabel="Read practice check question and choices aloud"
+              />
+              <MicrophoneButton
+                ownerId="screen_learn_level_voice"
+                label="Voice"
+                compact
+                accessibilityLabel="Voice command for lesson exercise"
+                onFinalTranscript={handleLessonVoiceCommand}
+              />
+            </View>
+          </View>
+
+          <ListeningIndicator ownerId="screen_learn_level_voice" />
+          {voiceNotice ? <Toast message={voiceNotice} tone="info" /> : null}
+
           <Text className="font-body text-body-md text-on-surface">{lesson.questionPrompt}</Text>
 
           <SecondaryButton

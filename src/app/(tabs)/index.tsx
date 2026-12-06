@@ -4,9 +4,17 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { AppHeader } from '@/components/ui/AppHeader';
 import { IconButton, PrimaryButton, SectionHeader } from '@/components/ui/Buttons';
+import { Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { EXAMPLE_MESSAGES, findOfficialPatternById, OFFICIAL_PATTERNS } from '@/constants/patterns';
+import { announceAccessibilityMessage } from '@/features/accessibility/accessibilityService';
+import {
+  ListeningIndicator,
+  MicrophoneButton,
+  SpeakerButton,
+} from '@/features/accessibility/components/AudioAccessibilityControls';
 import { playHapticSegments, stopPlayback } from '@/features/haptics/playback/coordinator';
+import { parseGlobalVoiceCommand } from '@/features/voice/voiceCommands';
 import {
   useCustomPatterns,
   useFavoritePatternIds,
@@ -14,6 +22,7 @@ import {
 } from '@/hooks/useDataQueries';
 import { useDynamicGreeting } from '@/hooks/useDynamicGreeting';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
+import { speakAccessible } from '@/services/voice/speechService';
 import { useNotificationStore } from '@/store/notificationStore';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { useTranslatorStore } from '@/store/translatorStore';
@@ -26,6 +35,7 @@ export default function HomeScreen() {
   const startDraftFromHome = useTranslatorStore((s) => s.startDraftFromHome);
   const [draft, setDraft] = useState('');
   const [sampleIdx, setSampleIdx] = useState(0);
+  const [voiceStatusNote, setVoiceStatusNote] = useState<string | null>(null);
 
   const playbackStatus = usePlaybackStore((s) => s.status);
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
@@ -65,6 +75,61 @@ export default function HomeScreen() {
     });
   };
 
+  const notifSummary = !notificationStatus.supported
+    ? 'Configure alert rules and notification history.'
+    : !notificationStatus.permissionGranted
+      ? 'Android Notification Access needed to feel allowed alerts privately.'
+      : `${notificationStatus.monitoredPackages.length} monitored apps, ${notificationEvents.length} recent events.`;
+
+  const homeSummaryText = `${greeting}. Convert Message to Touch is ready. Quick actions: Explore Patterns, Start Learning, Create Pattern. Notification Alerts: ${notifSummary}`;
+
+  const handleHomeVoiceTranscript = (finalText: string) => {
+    const cmd = parseGlobalVoiceCommand(finalText);
+    setVoiceStatusNote(null);
+    switch (cmd.type) {
+      case 'open_create':
+        announceAccessibilityMessage('Opening Create screen.');
+        router.push('/(tabs)/create');
+        break;
+      case 'open_learn':
+      case 'open_practice':
+        announceAccessibilityMessage('Opening Learn screen.');
+        router.push('/(tabs)/learn');
+        break;
+      case 'open_history':
+        announceAccessibilityMessage('Opening History screen.');
+        router.push('/(tabs)/history');
+        break;
+      case 'open_patterns':
+        announceAccessibilityMessage('Opening Pattern Library.');
+        router.push('/patterns');
+        break;
+      case 'open_notifications':
+        announceAccessibilityMessage('Opening Notification Alerts.');
+        router.push('/(tabs)/notifications' as never);
+        break;
+      case 'open_settings':
+        announceAccessibilityMessage('Opening Settings and Accessibility.');
+        router.push('/profile');
+        break;
+      case 'read_summary':
+        void speakAccessible(homeSummaryText, {
+          id: 'home_summary',
+          ownerId: playbackOwnerId,
+          force: true,
+        });
+        break;
+      case 'unsupported':
+      default:
+        setDraft(finalText);
+        setVoiceStatusNote(
+          `Captured "${finalText}" into draft. Review or tap Translate Message.`
+        );
+        announceAccessibilityMessage(`Captured draft message: ${finalText}`);
+        break;
+    }
+  };
+
   return (
     <ScreenContainer bottomInsetPad={96}>
       <AppHeader
@@ -83,14 +148,40 @@ export default function HomeScreen() {
       <View className="px-section gap-lg">
         {/* Main Feature Card: Convert Message to Touch */}
         <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
-          <View className="gap-minimal">
-            <Text className="font-headline text-headline-md text-on-surface">
-              Convert Message to Touch
-            </Text>
-            <Text className="font-body text-body-sm text-on-surface-variant">
-              Turn meaningful messages into simple tactile patterns.
-            </Text>
+          <View className="flex-row items-start justify-between gap-sm">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-headline text-headline-md text-on-surface">
+                Convert Message to Touch
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Turn meaningful messages into simple tactile patterns.
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-xs">
+              <SpeakerButton
+                speechId="home_summary"
+                ownerId={playbackOwnerId}
+                text={homeSummaryText}
+                iconOnly
+                compact
+                accessibilityLabel="Listen to Home summary"
+              />
+              <MicrophoneButton
+                ownerId="screen_home_voice"
+                compact
+                label="Voice"
+                accessibilityLabel="Voice dictation or navigation command"
+                onInterimTranscript={(interim) => {
+                  setVoiceStatusNote(null);
+                  setDraft(interim);
+                }}
+                onFinalTranscript={handleHomeVoiceTranscript}
+              />
+            </View>
           </View>
+
+          <ListeningIndicator ownerId="screen_home_voice" />
+          {voiceStatusNote ? <Toast message={voiceStatusNote} tone="info" /> : null}
 
           <View className="relative">
             <TextInput

@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
 import { CategoryChip, Toast } from '@/components/ui/InteractiveControls';
+import { SpeakerButton } from '@/features/accessibility/components/AudioAccessibilityControls';
 import {
   getAllEventOptionsForPicker,
   getEventDefinition,
@@ -220,6 +221,18 @@ export function MessageDetailsCard({
           ? 'Hypothetical'
           : 'Uncertain';
 
+  const detailsSpeechSummary = [
+    `Detected ${understanding.eventLabel} in ${understanding.categoryLabel}.`,
+    understanding.meaningSummary,
+    `Intent: ${understanding.userIntent}. Status: ${understanding.eventStatus}. Certainty: ${certaintyLabel}.`,
+    understanding.requiresConfirmation && understanding.clarificationPrompt
+      ? `Clarification needed: ${understanding.clarificationPrompt}`
+      : '',
+    mappedOutcome?.blockedReason ? `Notice: ${mappedOutcome.blockedReason}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
       {/* Header & Calibrated Status Badge */}
@@ -233,8 +246,18 @@ export function MessageDetailsCard({
           </Text>
         </View>
 
-        <View className={`px-compact py-minimal rounded-full ${badgeToneClass}`}>
-          <Text className="font-label text-label-sm">{understanding.statusBadgeText}</Text>
+        <View className="flex-row items-center gap-xs">
+          <SpeakerButton
+            speechId="message_details_summary"
+            ownerId="screen_create"
+            text={detailsSpeechSummary}
+            iconOnly
+            compact
+            accessibilityLabel="Speak detected message details"
+          />
+          <View className={`px-compact py-minimal rounded-full ${badgeToneClass}`}>
+            <Text className="font-label text-label-sm">{understanding.statusBadgeText}</Text>
+          </View>
         </View>
       </View>
 

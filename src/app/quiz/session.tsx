@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -7,6 +7,12 @@ import { AppHeader } from '@/components/ui/AppHeader';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
 import { ProgressBar, QuizOption, Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { announceAccessibilityMessage } from '@/features/accessibility/accessibilityService';
+import {
+  ListeningIndicator,
+  MicrophoneButton,
+  SpeechPlaybackControls,
+} from '@/features/accessibility/components/AudioAccessibilityControls';
 import {
   DIRECTION_LABELS,
   EVENT_METADATA,
@@ -22,12 +28,14 @@ import {
   evaluateAdvancedAnswer,
   evaluateIntermediateAnswer,
 } from '@/features/learning/engine';
+import { parseSessionVoiceCommand } from '@/features/voice/voiceCommands';
 import { useLearningStats, useSaveLearningSessionMutation } from '@/hooks/useDataQueries';
 import { usePlaybackLifecycle } from '@/hooks/usePlaybackLifecycle';
 import { ValidatedLearningAnswer } from '@/schemas/learning';
-import { speakAccessible, stopSpeech } from '@/services/voice/speechService';
+import { speakAccessible, stopAllVoiceAndAudio, stopSpeech } from '@/services/voice/speechService';
 import { useLearningStore } from '@/store/learningStore';
 import { usePlaybackStore } from '@/store/playbackStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
 import { Direction, EventType, Urgency } from '@/types/haptics';
 import { generateUuid } from '@/utils/uuid';
@@ -69,6 +77,16 @@ export default function QuizSessionScreen() {
   const activePatternId = usePlaybackStore((s) => s.activePatternId);
   const activeSegmentIndex = usePlaybackStore((s) => s.activeSegmentIndex);
   const statusMessage = usePlaybackStore((s) => s.statusMessage);
+  const autoSpeakImportant = usePreferencesStore((s) => s.autoSpeakImportant);
+  const speechFeedbackEnabled = usePreferencesStore((s) => s.speechFeedbackEnabled);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      void stopAllVoiceAndAudio(playbackOwnerId);
+      void stopAllVoiceAndAudio('screen_quiz_session_voice');
+    };
+  }, [playbackOwnerId]);
 
   const [formState, setFormState] = useState<{
     qId: string | null;
@@ -194,7 +212,13 @@ export default function QuizSessionScreen() {
       ? `Correct: ${evalRes.correctLabel}. ${evalRes.explanation}`
       : `Incorrect: that was ${evalRes.correctLabel}. ${evalRes.explanation}`;
     AccessibilityInfo.announceForAccessibility?.(spoken);
-    void speakAccessible(spoken, { force: false });
+    if (speechFeedbackEnabled || autoSpeakImportant) {
+      void speakAccessible(spoken, {
+        id: `quiz_feedback_${question.questionId}`,
+        ownerId: playbackOwnerId,
+        force: autoSpeakImportant,
+      });
+    }
   };
 
   const handleSubmitAdvanced = () => {
@@ -222,14 +246,22 @@ export default function QuizSessionScreen() {
       ? `Correct: ${evalRes.correctLabel}. ${evalRes.explanation}`
       : `Incorrect: that was ${evalRes.correctLabel}. ${evalRes.explanation}`;
     AccessibilityInfo.announceForAccessibility?.(spoken);
-    void speakAccessible(spoken, { force: false });
+    if (speechFeedbackEnabled || autoSpeakImportant) {
+      void speakAccessible(spoken, {
+        id: `quiz_feedback_${question.questionId}`,
+        ownerId: playbackOwnerId,
+        force: autoSpeakImportant,
+      });
+    }
   };
 
   const handleNextOrFinish = async () => {
     if (saveSessionMutation.isPending) return;
     setSaveError(null);
+    setVoiceNotice(null);
     stopPlayback('idle', { ownerId: playbackOwnerId });
-    void stopSpeech();
+    void stopAllVoiceAndAudio(playbackOwnerId);
+    void stopAllVoiceAndAudio('screen_quiz_session_voice');
     const advanced = advanceQuestion();
     if (advanced) return;
 
@@ -256,6 +288,76 @@ export default function QuizSessionScreen() {
     }
   };
 
+  const quizSpeechScript =
+    difficulty === 'beginner'
+      ? `${question.pattern.name}. ${question.pattern.category}. ${question.pattern.meaning}. Pulse sequence: ${question.pattern.pulseSequenceText}.`
+      : difficulty === 'intermediate'
+        ? `Question ${currentIndex + 1} of ${questions.length}. Feel the unknown tactile pattern and identify its meaning. ${question.options
+            .map((opt, idx) => `Option ${idx + 1}: ${opt}`)
+            .join('. ')}`
+        : `Decoding Question ${currentIndex + 1} of ${questions.length}. Feel the unknown tactile pattern, then select the event type, direction, and urgency.`;
+
+  const handleQuizVoiceCommand = (transcript: string) => {
+    const cmd = parseSessionVoiceCommand(transcript);
+    setVoiceNotice(null);
+    switch (cmd.type) {
+      case 'play_pattern':
+        void handlePlayPattern(false);
+        break;
+      case 'repeat_slower':
+        void handlePlayPattern(true);
+        break;
+      case 'repeat_question':
+        void speakAccessible(quizSpeechScript, {
+          id: `quiz_q_${question.questionId}`,
+          ownerId: playbackOwnerId,
+          force: true,
+        });
+        break;
+      case 'select_option':
+        if (difficulty === 'intermediate' && !isAnswered) {
+          const picked = question.options[cmd.index];
+          if (picked) {
+            patchQuestionForm({ selectedOption: picked });
+            const msg = `Selected Option ${cmd.index + 1}: ${picked}. Review or tap Submit Answer.`;
+            setVoiceNotice(msg);
+            announceAccessibilityMessage(msg);
+          } else {
+            setVoiceNotice(`Option ${cmd.index + 1} is not available here.`);
+          }
+        } else {
+          setVoiceNotice('Voice option numbers work for unanswered multiple-choice quiz questions.');
+        }
+        break;
+      case 'next':
+        if (isAnswered) {
+          void handleNextOrFinish();
+        } else if (difficulty === 'beginner') {
+          handleSubmitBeginnerPracticed();
+        } else {
+          setVoiceNotice('Submit an answer before moving to the next question.');
+        }
+        break;
+      case 'previous':
+        setVoiceNotice('Quizzes advance step by step. Use Back to return to Learn.');
+        break;
+      case 'go_back':
+        stopPlayback('idle', { ownerId: playbackOwnerId });
+        void stopAllVoiceAndAudio(playbackOwnerId);
+        void stopAllVoiceAndAudio('screen_quiz_session_voice');
+        router.back();
+        break;
+      case 'stop':
+        stopPlayback('stopped', { ownerId: playbackOwnerId });
+        void stopSpeech({ ownerId: playbackOwnerId });
+        break;
+      case 'unsupported':
+        setVoiceNotice(cmd.reason);
+        announceAccessibilityMessage(cmd.reason);
+        break;
+    }
+  };
+
   return (
     <ScreenContainer bottomInsetPad={40}>
       <AppHeader
@@ -263,7 +365,8 @@ export default function QuizSessionScreen() {
         showBack
         onBack={() => {
           stopPlayback('idle', { ownerId: playbackOwnerId });
-          void stopSpeech();
+          void stopAllVoiceAndAudio(playbackOwnerId);
+          void stopAllVoiceAndAudio('screen_quiz_session_voice');
           router.back();
         }}
         badgeText={`${currentIndex + 1} / ${questions.length}`}
@@ -277,7 +380,7 @@ export default function QuizSessionScreen() {
         />
 
         <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
-          <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center justify-between gap-sm">
             <Text
               className="font-label-bold text-label-md text-primary"
               style={{ fontVariant: ['tabular-nums'] }}
@@ -285,15 +388,34 @@ export default function QuizSessionScreen() {
               {difficulty === 'beginner' ? 'Lesson' : 'Question'} {currentIndex + 1} of{' '}
               {questions.length}
             </Text>
-            <View className="px-compact py-minimal rounded-full bg-pale-mint">
-              <Text
-                className="font-label text-label-sm text-on-surface"
-                style={{ fontVariant: ['tabular-nums'] }}
-              >
-                Score: {scoreCount} / {answers.length}
-              </Text>
+            <View className="flex-row items-center gap-xs">
+              <MicrophoneButton
+                ownerId="screen_quiz_session_voice"
+                label="Voice"
+                compact
+                accessibilityLabel="Voice command for quiz question"
+                onFinalTranscript={handleQuizVoiceCommand}
+              />
+              <View className="px-compact py-minimal rounded-full bg-pale-mint">
+                <Text
+                  className="font-label text-label-sm text-on-surface"
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  Score: {scoreCount} / {answers.length}
+                </Text>
+              </View>
             </View>
           </View>
+
+          <ListeningIndicator ownerId="screen_quiz_session_voice" />
+          {voiceNotice ? <Toast message={voiceNotice} tone="info" /> : null}
+
+          <SpeechPlaybackControls
+            speechId={`quiz_q_${question.questionId}`}
+            ownerId={playbackOwnerId}
+            text={quizSpeechScript}
+            playLabel={difficulty === 'beginner' ? 'Speak Pattern' : 'Read Question'}
+          />
 
           {difficulty === 'beginner' ? (
             <>

@@ -13,6 +13,22 @@ export type AccessibilityProfile = (typeof ACCESSIBILITY_PROFILES)[number];
 export const TEXT_SCALE_OPTIONS = [1.0, 1.15, 1.3] as const;
 export type TextScaleOption = (typeof TEXT_SCALE_OPTIONS)[number];
 
+export const SPEECH_RATE_OPTIONS = [
+  { label: 'Slow', value: 0.75 as const },
+  { label: 'Normal', value: 1.0 as const },
+  { label: 'Fast', value: 1.25 as const },
+] as const;
+
+export type SpeechRateOption = (typeof SPEECH_RATE_OPTIONS)[number]['value'];
+
+export const SPEECH_LANGUAGE_OPTIONS = [
+  { label: 'English (US)', value: 'en-US' as const },
+  { label: 'English (UK)', value: 'en-GB' as const },
+  { label: 'English (India)', value: 'en-IN' as const },
+] as const;
+
+export type SpeechLanguageOption = (typeof SPEECH_LANGUAGE_OPTIONS)[number]['value'];
+
 export interface AccessibilityProfileDefinition {
   id: AccessibilityProfile;
   title: string;
@@ -25,6 +41,8 @@ export interface AccessibilityProfileDefinition {
     patternSpeed: PatternSpeed;
     defaultRepetition: 1 | 2 | 3;
     speechFeedbackEnabled: boolean;
+    autoSpeakImportant: boolean;
+    voiceInputEnabled: boolean;
     highContrastMode: boolean;
     textScale: TextScaleOption;
     reducedMotion: boolean;
@@ -48,6 +66,8 @@ export const ACCESSIBILITY_PROFILE_DEFS: Record<
       patternSpeed: 'normal',
       defaultRepetition: 1,
       speechFeedbackEnabled: false,
+      autoSpeakImportant: false,
+      voiceInputEnabled: true,
       highContrastMode: false,
       textScale: 1.0,
       reducedMotion: false,
@@ -67,6 +87,8 @@ export const ACCESSIBILITY_PROFILE_DEFS: Record<
       patternSpeed: 'normal',
       defaultRepetition: 1,
       speechFeedbackEnabled: true,
+      autoSpeakImportant: true,
+      voiceInputEnabled: true,
       highContrastMode: true,
       textScale: 1.15,
       reducedMotion: false,
@@ -86,6 +108,8 @@ export const ACCESSIBILITY_PROFILE_DEFS: Record<
       patternSpeed: 'normal',
       defaultRepetition: 2,
       speechFeedbackEnabled: false,
+      autoSpeakImportant: false,
+      voiceInputEnabled: true,
       highContrastMode: false,
       textScale: 1.0,
       reducedMotion: false,
@@ -105,6 +129,8 @@ export const ACCESSIBILITY_PROFILE_DEFS: Record<
       patternSpeed: 'slow',
       defaultRepetition: 2,
       speechFeedbackEnabled: false,
+      autoSpeakImportant: false,
+      voiceInputEnabled: true,
       highContrastMode: true,
       textScale: 1.3,
       reducedMotion: true,

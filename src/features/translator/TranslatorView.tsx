@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ErrorState, LoadingState } from '@/components/feedback/FeedbackStates';
 import { AppHeader } from '@/components/ui/AppHeader';
@@ -8,12 +8,20 @@ import { MessageInput } from '@/components/ui/InputField';
 import { CategoryChip } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { EXAMPLE_MESSAGES } from '@/constants/patterns';
+import { announceAccessibilityMessage } from '@/features/accessibility/accessibilityService';
+import {
+  ListeningIndicator,
+  MicrophoneButton,
+  SpeakerButton,
+} from '@/features/accessibility/components/AudioAccessibilityControls';
 import { useAppAuth } from '@/features/auth/AuthContext';
 import { MessageDetailsCard } from '@/features/translator/components/MessageDetailsCard';
 import { understandUserMessage } from '@/features/translator/engine/messageUnderstanding';
 import { MessageInputSchema } from '@/schemas/semantic';
 import { TranslatorServiceError } from '@/services/ai/translator';
+import { speakAccessible, stopAllVoiceAndAudio } from '@/services/voice/speechService';
 import { usePlaybackStore } from '@/store/playbackStore';
+import { usePreferencesStore } from '@/store/preferencesStore';
 import { useTranslatorStore } from '@/store/translatorStore';
 
 export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
@@ -39,8 +47,16 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
   } = useTranslatorStore();
 
   const capabilities = usePlaybackStore((s) => s.capabilities);
+  const autoSpeakImportant = usePreferencesStore((s) => s.autoSpeakImportant);
   const [validationError, setValidationError] = useState<string | null>(null);
   const requestSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      void stopAllVoiceAndAudio('screen_create');
+      void stopAllVoiceAndAudio('screen_create_input');
+    };
+  }, []);
 
   const handleUnderstandMessage = async () => {
     if (isTranslating) return;
@@ -49,7 +65,16 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
 
     const parsed = MessageInputSchema.safeParse({ message: messageInput });
     if (!parsed.success) {
-      setValidationError(parsed.error.issues[0]?.message ?? 'Please enter a valid message.');
+      const errMsg = parsed.error.issues[0]?.message ?? 'Please enter a valid message.';
+      setValidationError(errMsg);
+      announceAccessibilityMessage(errMsg);
+      if (autoSpeakImportant) {
+        void speakAccessible(errMsg, {
+          id: 'create_validation_error',
+          ownerId: 'screen_create',
+          force: true,
+        });
+      }
       return;
     }
 
@@ -63,14 +88,29 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
       });
       if (requestId !== requestSeqRef.current) return;
       setUnderstandingResult(result);
+      const summaryAnnouncement = `Detected ${result.eventLabel}. ${result.meaningSummary}`;
+      announceAccessibilityMessage(summaryAnnouncement);
+      if (autoSpeakImportant) {
+        void speakAccessible(summaryAnnouncement, {
+          id: 'create_understanding_result',
+          ownerId: 'screen_create',
+          force: true,
+        });
+      }
     } catch (err) {
       if (requestId !== requestSeqRef.current) return;
-      if (err instanceof TranslatorServiceError) {
-        setTranslationError(err.message);
-      } else {
-        setTranslationError(
-          "We couldn't understand that message right now. Try again or pick the meaning below."
-        );
+      const fallbackErr =
+        err instanceof TranslatorServiceError
+          ? err.message
+          : "We couldn't understand that message right now. Try again or pick the meaning below.";
+      setTranslationError(fallbackErr);
+      announceAccessibilityMessage(fallbackErr);
+      if (autoSpeakImportant) {
+        void speakAccessible(fallbackErr, {
+          id: 'create_understanding_error',
+          ownerId: 'screen_create',
+          force: true,
+        });
       }
     }
   };
@@ -106,6 +146,48 @@ export function TranslatorView({ showBack = false }: { showBack?: boolean }) {
           }}
           placeholder="Type any instruction, alert, or status update..."
           error={validationError}
+          headerAccessory={
+            <View className="flex-row items-center gap-xs">
+              {(messageInput ?? '').trim().length > 0 ? (
+                <SpeakerButton
+                  speechId="create_typed_message"
+                  ownerId="screen_create"
+                  text={`Your message: ${messageInput}`}
+                  iconOnly
+                  compact
+                  accessibilityLabel="Speak typed message"
+                />
+              ) : null}
+              <MicrophoneButton
+                ownerId="screen_create_input"
+                label="Speak"
+                compact
+                onInterimTranscript={(interim) => {
+                  setValidationError(null);
+                  setMessageInput(interim);
+                }}
+                onFinalTranscript={(finalText) => {
+                  setValidationError(null);
+                  clearError();
+                  setMessageInput(finalText);
+                  announceAccessibilityMessage(
+                    `Captured message: ${finalText}. Review or press Understand Message.`
+                  );
+                  if (autoSpeakImportant) {
+                    void speakAccessible(
+                      `Captured message: ${finalText}. Review or press Understand Message.`,
+                      {
+                        id: 'create_captured_speech',
+                        ownerId: 'screen_create',
+                        force: true,
+                      }
+                    );
+                  }
+                }}
+              />
+            </View>
+          }
+          footerAccessory={<ListeningIndicator ownerId="screen_create_input" />}
         />
 
         <View className="gap-sm">

@@ -47,6 +47,8 @@ interface MessageInputProps {
   error?: string | null;
   helperText?: string;
   testID?: string;
+  headerAccessory?: React.ReactNode;
+  footerAccessory?: React.ReactNode;
 }
 
 export function MessageInput({
@@ -59,22 +61,27 @@ export function MessageInput({
   error,
   helperText = 'Describe a situation or alert in everyday words',
   testID,
+  headerAccessory,
+  footerAccessory,
 }: MessageInputProps) {
   return (
     <View className="bg-pure-white border border-border rounded-md p-standard gap-compact">
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row items-center justify-between gap-sm">
         <Text className="font-label text-label-md text-on-surface">{label}</Text>
-        {value.length > 0 && onClear ? (
-          <Pressable
-            onPress={onClear}
-            accessibilityRole="button"
-            accessibilityLabel="Clear message"
-            className="flex-row items-center gap-minimal min-h-8 px-sm rounded-sm active:bg-pale-mint"
-          >
-            <MaterialIcons name="close" size={16} color={Colors.onSurfaceVariant} />
-            <Text className="font-label text-label-sm text-on-surface-variant">Clear</Text>
-          </Pressable>
-        ) : null}
+        <View className="flex-row items-center gap-xs">
+          {headerAccessory}
+          {value.length > 0 && onClear ? (
+            <Pressable
+              onPress={onClear}
+              accessibilityRole="button"
+              accessibilityLabel="Clear message"
+              className="flex-row items-center gap-minimal min-h-8 px-sm rounded-sm active:bg-pale-mint"
+            >
+              <MaterialIcons name="close" size={16} color={Colors.onSurfaceVariant} />
+              <Text className="font-label text-label-sm text-on-surface-variant">Clear</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       <TextInput
@@ -108,6 +115,8 @@ export function MessageInput({
           {value.length} / {maxLength}
         </Text>
       </View>
+
+      {footerAccessory}
     </View>
   );
 }

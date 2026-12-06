@@ -1,4 +1,4 @@
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { EventSubscription, requireOptionalNativeModule } from 'expo-modules-core';
 import * as Speech from 'expo-speech';
 import type {
@@ -14,6 +14,7 @@ import {
 import { playEnginePattern, stopPlayback } from '@/features/haptics/playback/coordinator';
 import { ParsedNavigationInstruction } from '@/schemas/notification';
 import { usePreferencesStore } from '@/store/preferencesStore';
+import { useSpeechStore } from '@/store/speechStore';
 import { HapticEnginePattern, PlaybackRequestOptions } from '@/types/haptics';
 
 const VOICE_CONFIDENCE_THRESHOLD = 0.55;
@@ -38,17 +39,24 @@ interface SpeechRecognitionNativeShape {
 const NativeSpeechRecognizer =
   requireOptionalNativeModule<SpeechRecognitionNativeShape>('ExpoSpeechRecognition');
 
+let activeSpeechSeq = 0;
+let activeMicCleanup: (() => void) | null = null;
+
 export interface VoiceRecognitionAvailability {
   supported: boolean;
   onDeviceSupported: boolean;
+  voiceInputEnabled: boolean;
   platformLimitationNote: string;
 }
 
 export function getVoiceRecognitionAvailability(): VoiceRecognitionAvailability {
+  const { voiceInputEnabled } = usePreferencesStore.getState();
+
   if (!NativeSpeechRecognizer) {
     return {
       supported: false,
       onDeviceSupported: false,
+      voiceInputEnabled,
       platformLimitationNote: ANDROID_AUDIO_INTERCEPTION_LIMITATION,
     };
   }
@@ -65,13 +73,29 @@ export function getVoiceRecognitionAvailability(): VoiceRecognitionAvailability 
   return {
     supported,
     onDeviceSupported,
+    voiceInputEnabled,
     platformLimitationNote: ANDROID_AUDIO_INTERCEPTION_LIMITATION,
   };
+}
+
+export async function getSupportedSpeechLanguages(): Promise<string[]> {
+  try {
+    if (typeof Speech.getAvailableVoicesAsync === 'function') {
+      const voices = await Speech.getAvailableVoicesAsync();
+      const langs = Array.from(new Set(voices.map((v) => v.language).filter(Boolean)));
+      return langs;
+    }
+  } catch {
+    // Fallback cleanly if voices query is unavailable
+  }
+  return ['en-US'];
 }
 
 export async function speakAccessible(
   rawText: string,
   options: {
+    id?: string;
+    ownerId?: string;
     force?: boolean;
     interrupt?: boolean;
     rate?: number;
@@ -79,33 +103,155 @@ export async function speakAccessible(
     language?: string;
   } = {}
 ): Promise<boolean> {
-  const speechEnabled = usePreferencesStore.getState().speechFeedbackEnabled;
-  if (!options.force && !speechEnabled) {
+  const prefs = usePreferencesStore.getState();
+  if (!options.force && !prefs.speechFeedbackEnabled) {
     return false;
   }
 
   const text = normalizeParserText(rawText);
   if (!text) return false;
 
+  const speechSeq = ++activeSpeechSeq;
+  const speechId = options.id ?? `speech_${speechSeq}`;
+  const speechOwner = options.ownerId ?? null;
+  const resolvedLanguage = options.language ?? prefs.speechLanguage ?? 'en-US';
+  const resolvedRate = options.rate ?? prefs.speechRate ?? 1.0;
+
   try {
     if (options.interrupt !== false && typeof Speech.stop === 'function') {
       await Speech.stop();
     }
-    if (typeof Speech.speak === 'function') {
-      Speech.speak(text, {
-        language: options.language ?? 'en-US',
-        rate: options.rate ?? 1.0,
-        pitch: options.pitch ?? 1.0,
+
+    if (typeof Speech.speak !== 'function') {
+      useSpeechStore.getState().setSpeechState({
+        speechStatus: 'error',
+        speechError: 'Text-to-speech playback is unavailable on this device.',
       });
-      return true;
+      return false;
     }
+
+    useSpeechStore.getState().setSpeechState({
+      speechStatus: 'playing',
+      activeSpeechId: speechId,
+      activeSpeechOwner: speechOwner,
+      activeSpeechText: text,
+      lastSpokenText: text,
+      speechError: null,
+    });
+
+    Speech.speak(text, {
+      language: resolvedLanguage,
+      rate: resolvedRate,
+      pitch: options.pitch ?? 1.0,
+      onStart: () => {
+        if (speechSeq !== activeSpeechSeq) return;
+        useSpeechStore.getState().setSpeechState({ speechStatus: 'playing' });
+      },
+      onDone: () => {
+        if (speechSeq !== activeSpeechSeq) return;
+        useSpeechStore.getState().setSpeechState({
+          speechStatus: 'completed',
+          activeSpeechId: null,
+          activeSpeechOwner: null,
+        });
+      },
+      onStopped: () => {
+        if (speechSeq !== activeSpeechSeq) return;
+        const currentStatus = useSpeechStore.getState().speechStatus;
+        if (currentStatus !== 'paused') {
+          useSpeechStore.getState().setSpeechState({
+            speechStatus: 'stopped',
+            activeSpeechId: null,
+            activeSpeechOwner: null,
+          });
+        }
+      },
+      onError: () => {
+        if (speechSeq !== activeSpeechSeq) return;
+        useSpeechStore.getState().setSpeechState({
+          speechStatus: 'error',
+          activeSpeechId: null,
+          activeSpeechOwner: null,
+          speechError: 'Device spoken audio output could not play.',
+        });
+      },
+    });
+    return true;
   } catch {
-    // Fallback cleanly if Speech TTS backend is unavailable
+    useSpeechStore.getState().setSpeechState({
+      speechStatus: 'error',
+      activeSpeechId: null,
+      activeSpeechOwner: null,
+      speechError: 'Text-to-speech playback encountered an unexpected error.',
+    });
+    return false;
   }
-  return false;
 }
 
-export async function stopSpeech(): Promise<void> {
+export async function pauseSpeechPlayback(): Promise<boolean> {
+  const store = useSpeechStore.getState();
+  if (store.speechStatus !== 'playing') return false;
+
+  try {
+    if (Platform.OS === 'ios' && typeof Speech.pause === 'function') {
+      await Speech.pause();
+      store.setSpeechState({ speechStatus: 'paused' });
+      return true;
+    }
+    // Android TextToSpeech does not support true mid-utterance pause in expo-speech:
+    // stop cleanly while keeping activeSpeechText/Id ready so Resume replays cleanly from sentence start.
+    if (typeof Speech.stop === 'function') {
+      await Speech.stop();
+    }
+    store.setSpeechState({ speechStatus: 'paused' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resumeSpeechPlayback(): Promise<boolean> {
+  const store = useSpeechStore.getState();
+  if (store.speechStatus !== 'paused' || !store.activeSpeechText) return false;
+
+  try {
+    if (Platform.OS === 'ios' && typeof Speech.resume === 'function') {
+      await Speech.resume();
+      store.setSpeechState({ speechStatus: 'playing' });
+      return true;
+    }
+    return speakAccessible(store.activeSpeechText, {
+      id: store.activeSpeechId ?? undefined,
+      ownerId: store.activeSpeechOwner ?? undefined,
+      force: true,
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function replayLastSpeech(options?: {
+  ownerId?: string;
+}): Promise<boolean> {
+  const store = useSpeechStore.getState();
+  const target = store.activeSpeechText ?? store.lastSpokenText;
+  if (!target) return false;
+  return speakAccessible(target, {
+    id: store.activeSpeechId ?? undefined,
+    ownerId: options?.ownerId ?? store.activeSpeechOwner ?? undefined,
+    force: true,
+  });
+}
+
+export async function stopSpeech(options?: { ownerId?: string }): Promise<void> {
+  const store = useSpeechStore.getState();
+  if (options?.ownerId) {
+    if (store.activeSpeechOwner && store.activeSpeechOwner !== options.ownerId) {
+      return;
+    }
+  }
+
+  activeSpeechSeq += 1;
   try {
     if (typeof Speech.stop === 'function') {
       await Speech.stop();
@@ -113,32 +259,63 @@ export async function stopSpeech(): Promise<void> {
   } catch {
     // Non-fatal
   }
+
+  useSpeechStore.getState().setSpeechState({
+    speechStatus: 'stopped',
+    activeSpeechId: null,
+    activeSpeechOwner: null,
+  });
 }
 
-export async function requestVoiceCommandPermission(): Promise<{
+export interface MicPermissionOutcome {
   granted: boolean;
+  canAskAgain: boolean;
+  status: 'granted' | 'denied' | 'permanently_denied' | 'unavailable';
   message?: string;
-}> {
+}
+
+export async function requestVoiceCommandPermission(): Promise<MicPermissionOutcome> {
   if (!NativeSpeechRecognizer) {
     return {
       granted: false,
+      canAskAgain: false,
+      status: 'unavailable',
       message:
-        'Push-to-talk speech recognition requires an Android/iOS native build with microphone permissions.',
+        'Microphone speech recognition requires an Android/iOS native build with speech services enabled.',
     };
   }
 
   try {
     const res = await NativeSpeechRecognizer.requestPermissionsAsync();
+    const granted = Boolean(res?.granted);
+    const canAskAgain = res?.canAskAgain !== false;
+
+    if (granted) {
+      return { granted: true, canAskAgain: true, status: 'granted' };
+    }
+
+    if (!canAskAgain) {
+      return {
+        granted: false,
+        canAskAgain: false,
+        status: 'permanently_denied',
+        message:
+          'Microphone access is blocked in system settings. Open App Settings to enable microphone permissions.',
+      };
+    }
+
     return {
-      granted: Boolean(res?.granted),
-      message: res?.granted
-        ? undefined
-        : 'Microphone permission was not granted. Enable microphone access in Settings to use voice commands.',
+      granted: false,
+      canAskAgain: true,
+      status: 'denied',
+      message: 'Microphone permission is required for voice input. Tap retry to allow access.',
     };
   } catch {
     return {
       granted: false,
-      message: "We couldn't request microphone permissions right now.",
+      canAskAgain: true,
+      status: 'denied',
+      message: "We couldn't check microphone permissions right now.",
     };
   }
 }
@@ -158,6 +335,8 @@ export function startPushToTalkSession(handlers: {
     return () => undefined;
   }
 
+  const resolvedLocale =
+    handlers.locale ?? usePreferencesStore.getState().speechLanguage ?? 'en-US';
   const subs: EventSubscription[] = [
     NativeSpeechRecognizer.addListener('result', handlers.onResult as (p: never) => void),
     NativeSpeechRecognizer.addListener('error', handlers.onError as (p: never) => void),
@@ -167,7 +346,7 @@ export function startPushToTalkSession(handlers: {
   try {
     const preferOffline = Boolean(NativeSpeechRecognizer.supportsOnDeviceRecognition?.());
     NativeSpeechRecognizer.start({
-      lang: handlers.locale ?? 'en-US',
+      lang: resolvedLocale,
       interimResults: true,
       maxAlternatives: 1,
       continuous: false,
@@ -204,6 +383,178 @@ export function abortPushToTalkSession(): void {
   } catch {
     // Non-fatal
   }
+}
+
+function mapRecognitionErrorMessage(code: string | undefined, rawMessage: string | undefined): string {
+  switch (code) {
+    case 'no-speech':
+      return 'No speech was detected. Please speak closer to the microphone and try again.';
+    case 'network':
+      return 'Network recognition unavailable. Check connectivity or use keyboard input.';
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'Microphone or speech service is unavailable or blocked.';
+    case 'audio-capture':
+      return 'Microphone audio could not be captured. Another app may be using it.';
+    case 'language-not-supported':
+      return 'The selected speech language is not installed on this device.';
+    default:
+      return rawMessage
+        ? `Voice recognition could not finish: ${rawMessage}`
+        : 'Voice recognition could not recognize speech. Please try again.';
+  }
+}
+
+/**
+ * Managed high-level Speech-to-Text controller backing MicrophoneButton & ListeningIndicator.
+ * Guarantees no audio recording storage, stops overlapping TTS before listening, enforces
+ * permission/availability states cleanly, and cleans up reliably on screen unmount/cancel.
+ */
+export async function startManagedVoiceRecognition(params: {
+  ownerId: string;
+  locale?: string;
+  onInterimTranscript?: (text: string) => void;
+  onFinalTranscript: (text: string, confidence: number) => void;
+}): Promise<() => void> {
+  const store = useSpeechStore.getState();
+  const availability = getVoiceRecognitionAvailability();
+
+  if (!availability.voiceInputEnabled) {
+    store.setMicState({
+      micStatus: 'unavailable',
+      activeMicOwner: params.ownerId,
+      micError: 'Voice input is turned off in Settings & Accessibility.',
+    });
+    return () => undefined;
+  }
+
+  if (!availability.supported) {
+    store.setMicState({
+      micStatus: 'unavailable',
+      activeMicOwner: params.ownerId,
+      micError:
+        'Live voice recognition is unavailable in this runtime. Use a native Android/iOS build with speech services or type manually.',
+    });
+    return () => undefined;
+  }
+
+  const perm = await requestVoiceCommandPermission();
+  if (!perm.granted) {
+    store.setMicState({
+      micStatus:
+        perm.status === 'permanently_denied' ? 'permanently_denied' : 'permission_denied',
+      activeMicOwner: params.ownerId,
+      micError: perm.message ?? 'Microphone permission denied.',
+    });
+    return () => undefined;
+  }
+
+  // Never speak over live microphone capture
+  await stopSpeech();
+
+  activeMicCleanup?.();
+  activeMicCleanup = null;
+
+  let latestText = '';
+  let latestConfidence = 1.0;
+  let finalized = false;
+
+  useSpeechStore.getState().setMicState({
+    micStatus: 'listening',
+    activeMicOwner: params.ownerId,
+    micTranscript: '',
+    micError: null,
+  });
+
+  const finalize = (text: string, conf: number) => {
+    if (finalized) return;
+    finalized = true;
+    const clean = text.trim();
+    if (!clean) {
+      useSpeechStore.getState().setMicState({
+        micStatus: 'error',
+        activeMicOwner: params.ownerId,
+        micError: 'No speech detected. Tap retry to speak again.',
+      });
+      return;
+    }
+    useSpeechStore.getState().setMicState({
+      micStatus: 'completed',
+      activeMicOwner: params.ownerId,
+      micTranscript: clean,
+      micError: null,
+    });
+    params.onFinalTranscript(clean, conf);
+  };
+
+  const unsub = startPushToTalkSession({
+    locale: params.locale,
+    onResult: (event) => {
+      const top = event.results?.[0];
+      if (!top) return;
+      const transcript = top.transcript ?? '';
+      const conf = typeof top.confidence === 'number' ? top.confidence : -1;
+      latestText = transcript;
+      latestConfidence = conf;
+      useSpeechStore.getState().setMicState({
+        micStatus: event.isFinal ? 'processing' : 'listening',
+        micTranscript: transcript,
+      });
+      params.onInterimTranscript?.(transcript);
+      if (event.isFinal) {
+        finalize(transcript, conf);
+      }
+    },
+    onError: (err) => {
+      finalized = true;
+      useSpeechStore.getState().setMicState({
+        micStatus: err?.error === 'not-allowed' ? 'permission_denied' : 'error',
+        activeMicOwner: params.ownerId,
+        micError: mapRecognitionErrorMessage(err?.error, err?.message),
+      });
+    },
+    onEnd: () => {
+      if (!finalized) {
+        finalize(latestText, latestConfidence);
+      }
+    },
+  });
+
+  const cleanup = () => {
+    finalized = true;
+    unsub();
+    if (activeMicCleanup === cleanup) {
+      activeMicCleanup = null;
+      abortPushToTalkSession();
+    }
+  };
+  activeMicCleanup = cleanup;
+  return cleanup;
+}
+
+export function stopManagedVoiceRecognition(ownerId?: string): void {
+  const store = useSpeechStore.getState();
+  if (ownerId && store.activeMicOwner && store.activeMicOwner !== ownerId) return;
+
+  if (store.micStatus === 'listening') {
+    store.setMicState({ micStatus: 'processing' });
+    stopPushToTalkSession();
+  }
+}
+
+export function cancelManagedVoiceRecognition(ownerId?: string): void {
+  const store = useSpeechStore.getState();
+  if (ownerId && store.activeMicOwner && store.activeMicOwner !== ownerId) return;
+
+  activeMicCleanup?.();
+  activeMicCleanup = null;
+  abortPushToTalkSession();
+  store.resetMicState();
+}
+
+export async function stopAllVoiceAndAudio(ownerId?: string): Promise<void> {
+  cancelManagedVoiceRecognition(ownerId);
+  await stopSpeech(ownerId ? { ownerId } : undefined);
 }
 
 export interface VoiceNavigationResult {
@@ -246,8 +597,6 @@ export async function executeVoiceNavigationCommand(
 
   const parsed = parseNavigationInstruction(transcript);
 
-  // Android may return -1 when confidence metric isn't exposed by recognizer;
-  // only reject when a positive low confidence score (< 0.55) is explicitly reported.
   const hasExplicitLowConfidence =
     Number.isFinite(recognitionConfidence) &&
     recognitionConfidence >= 0 &&

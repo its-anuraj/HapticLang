@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, Switch, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -7,9 +7,16 @@ import { SecondaryButton, SectionHeader } from '@/components/ui/Buttons';
 import { Toast } from '@/components/ui/InteractiveControls';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import {
+  announceAccessibilityMessage,
+  buildInclusiveCapabilityReport,
+  openSystemAccessibilityOrAppSettings,
+} from '@/features/accessibility/accessibilityService';
+import {
   ACCESSIBILITY_PROFILE_DEFS,
   ACCESSIBILITY_PROFILES,
   AccessibilityProfile,
+  SPEECH_LANGUAGE_OPTIONS,
+  SPEECH_RATE_OPTIONS,
   TEXT_SCALE_OPTIONS,
   TextScaleOption,
 } from '@/features/accessibility/profiles';
@@ -18,9 +25,17 @@ import { useScreenReaderStatus } from '@/features/accessibility/useScreenReaderS
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import { playHapticPattern } from '@/features/haptics/playback/coordinator';
 import { LearningDifficulty } from '@/schemas/learning';
-import { speakAccessible } from '@/services/voice/speechService';
+import {
+  getSupportedSpeechLanguages,
+  getVoiceRecognitionAvailability,
+  replayLastSpeech,
+  requestVoiceCommandPermission,
+  speakAccessible,
+  stopSpeech,
+} from '@/services/voice/speechService';
 import { usePlaybackStore } from '@/store/playbackStore';
 import { usePreferencesStore } from '@/store/preferencesStore';
+import { useSpeechStore } from '@/store/speechStore';
 import { Colors } from '@/theme/tokens';
 import { PatternSpeed } from '@/types/haptics';
 
@@ -53,6 +68,10 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
     preferredDifficulty,
     soundFeedbackEnabled,
     speechFeedbackEnabled,
+    autoSpeakImportant,
+    voiceInputEnabled,
+    speechRate,
+    speechLanguage,
     reducedMotion,
     hapticPreviewEnabled,
     accessibilityProfile,
@@ -64,6 +83,63 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
 
   const capabilities = usePlaybackStore((s) => s.capabilities);
   const lastAdaptationNote = usePlaybackStore((s) => s.lastAdaptationNote);
+  const speechStatus = useSpeechStore((s) => s.speechStatus);
+  const lastSpokenText = useSpeechStore((s) => s.lastSpokenText);
+  const speechError = useSpeechStore((s) => s.speechError);
+
+  const [supportedLanguages, setSupportedLanguages] = useState<string[]>([]);
+  const [micCheckMessage, setMicCheckMessage] = useState<string | null>(null);
+  const [micPermanentlyDenied, setMicPermanentlyDenied] = useState(false);
+
+  const voiceAvailability = getVoiceRecognitionAvailability();
+  const capabilityReport = buildInclusiveCapabilityReport({
+    capabilities,
+    voiceAvailability,
+    screenReaderActive,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void getSupportedSpeechLanguages().then((langs) => {
+      if (!cancelled) {
+        setSupportedLanguages(langs);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRepeatOrTestSpeech = async () => {
+    if (lastSpokenText) {
+      await replayLastSpeech({ ownerId: 'screen_settings' });
+    } else {
+      await speakAccessible(
+        'HapticLang spoken accessibility feedback is working at your selected speech speed.',
+        {
+          id: 'settings_sample_tts',
+          ownerId: 'screen_settings',
+          force: true,
+        }
+      );
+    }
+  };
+
+  const handleCheckMicPermission = async () => {
+    const outcome = await requestVoiceCommandPermission();
+    setMicPermanentlyDenied(outcome.status === 'permanently_denied');
+    if (outcome.granted) {
+      setMicCheckMessage('Microphone permission granted. Push-to-talk voice controls are ready.');
+      announceAccessibilityMessage('Microphone permission granted.');
+    } else {
+      setMicCheckMessage(
+        outcome.message ?? 'Microphone permission was not granted. Typed input remains available.'
+      );
+      announceAccessibilityMessage(
+        outcome.message ?? 'Microphone permission denied.'
+      );
+    }
+  };
 
   const handleSelectProfile = async (profileId: AccessibilityProfile) => {
     await applyAccessibilityProfile(profileId);
@@ -243,6 +319,204 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
               trackColor={{ false: Colors.border, true: Colors.sageGreen }}
               thumbColor={speechFeedbackEnabled ? Colors.primary : Colors.pureWhite}
             />
+          </View>
+        </View>
+
+        {/* Audio, Speech & Voice Accessibility */}
+        <View className="bg-pure-white border border-border rounded-md p-standard gap-standard">
+          <SectionHeader title="Voice, Speech & Sensory Controls" />
+
+          <View className="flex-row items-center justify-between gap-compact">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-label-bold text-label-lg text-on-surface">
+                Auto-Speak Meanings & Errors
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Automatically read detected meanings, validation notices, and quiz explanations aloud.
+              </Text>
+            </View>
+            <Switch
+              value={autoSpeakImportant}
+              accessibilityLabel="Auto-Speak Meanings and Errors"
+              onValueChange={(val) => {
+                void updatePreferences({ autoSpeakImportant: val });
+                announceAccessibilityMessage(
+                  val ? 'Auto-speak important updates enabled.' : 'Auto-speak disabled.'
+                );
+              }}
+              trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+              thumbColor={autoSpeakImportant ? Colors.primary : Colors.pureWhite}
+            />
+          </View>
+
+          <View className="flex-row items-center justify-between gap-compact pt-sm border-t border-border">
+            <View className="flex-1 gap-minimal">
+              <Text className="font-label-bold text-label-lg text-on-surface">
+                Voice Input (Push-to-Talk Mic)
+              </Text>
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Dictate messages on Create and speak safe commands in Learn and History.
+              </Text>
+            </View>
+            <Switch
+              value={voiceInputEnabled}
+              accessibilityLabel="Enable Voice Input Microphone"
+              onValueChange={(val) => {
+                void updatePreferences({ voiceInputEnabled: val });
+                announceAccessibilityMessage(
+                  val ? 'Voice input enabled.' : 'Voice input disabled.'
+                );
+              }}
+              trackColor={{ false: Colors.border, true: Colors.sageGreen }}
+              thumbColor={voiceInputEnabled ? Colors.primary : Colors.pureWhite}
+            />
+          </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Speech Rate
+            </Text>
+            <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+              {SPEECH_RATE_OPTIONS.map((opt) => {
+                const active = Math.abs(speechRate - opt.value) < 0.05;
+                return (
+                  <Pressable
+                    key={opt.label}
+                    onPress={() => void updatePreferences({ speechRate: opt.value })}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    accessibilityLabel={`Speech speed ${opt.label}`}
+                    className={`flex-1 min-h-11 rounded-input border items-center justify-center ${
+                      active
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      className={`font-label-bold text-label-sm ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {opt.label} ({opt.value}x)
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Speech & Recognition Language
+            </Text>
+            <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+              {SPEECH_LANGUAGE_OPTIONS.map((opt) => {
+                const active = speechLanguage === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => void updatePreferences({ speechLanguage: opt.value })}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active }}
+                    accessibilityLabel={`Language ${opt.label}`}
+                    className={`flex-1 min-h-11 px-xs rounded-input border items-center justify-center ${
+                      active
+                        ? 'bg-primary border-primary'
+                        : 'bg-surface border-border active:bg-pale-mint'
+                    }`}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      className={`font-label-bold text-label-sm ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      {opt.value}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {supportedLanguages.length > 0 ? (
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Device TTS languages detected: {supportedLanguages.slice(0, 6).join(', ')}
+                {supportedLanguages.length > 6 ? ` (+${supportedLanguages.length - 6} more)` : ''}
+              </Text>
+            ) : (
+              <Text className="font-body text-body-sm text-on-surface-variant">
+                Fallback device voice is used automatically if an offline language pack is absent.
+              </Text>
+            )}
+          </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Audio Playback & Mic Controls
+            </Text>
+            <View className="flex-row gap-sm">
+              <View className="flex-1">
+                <SecondaryButton
+                  label={lastSpokenText ? 'Repeat Last' : 'Test Speech'}
+                  icon="replay"
+                  tone="mint"
+                  compact
+                  onPress={() => void handleRepeatOrTestSpeech()}
+                />
+              </View>
+              <View className="flex-1">
+                <SecondaryButton
+                  label="Stop Speech"
+                  icon="stop-circle"
+                  tone="default"
+                  compact
+                  disabled={speechStatus !== 'playing' && speechStatus !== 'paused'}
+                  onPress={() => void stopSpeech()}
+                />
+              </View>
+            </View>
+
+            <SecondaryButton
+              label="Check Microphone Permission"
+              icon="mic"
+              tone="mint"
+              compact
+              onPress={() => void handleCheckMicPermission()}
+            />
+
+            {micCheckMessage ? (
+              <Toast
+                message={micCheckMessage}
+                tone={micPermanentlyDenied ? 'warning' : 'info'}
+              />
+            ) : null}
+
+            {micPermanentlyDenied ? (
+              <SecondaryButton
+                label="Open App Settings"
+                icon="settings"
+                tone="default"
+                compact
+                onPress={() => void openSystemAccessibilityOrAppSettings()}
+              />
+            ) : null}
+
+            {speechError ? <Toast message={speechError} tone="warning" /> : null}
+          </View>
+
+          <View className="gap-sm pt-sm border-t border-border">
+            <Text className="font-label-bold text-label-md text-on-surface">
+              Honest Device Capability Status
+            </Text>
+            <Text className="font-body text-body-sm text-on-surface-variant">
+              Screen Reader: {capabilityReport.screenReaderLabel} · Vibration:{' '}
+              {capabilityReport.tactileReady ? 'Ready' : 'Visual Fallback'} · Voice Input:{' '}
+              {capabilityReport.voiceInputReady ? 'Available' : 'Unavailable in Runtime'}
+            </Text>
+            {capabilityReport.honestHardwareNotes.map((note) => (
+              <Text key={note} className="font-body text-body-sm text-on-surface-variant">
+                • {note}
+              </Text>
+            ))}
           </View>
         </View>
 

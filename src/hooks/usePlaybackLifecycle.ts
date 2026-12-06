@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { refreshHardwareCapabilities, stopPlayback } from '@/features/haptics/playback/coordinator';
+import { stopAllVoiceAndAudio } from '@/services/voice/speechService';
 
 /**
  * Ensures focused screens probe hardware capabilities on entry and cleanly stop ONLY playback
@@ -20,6 +21,7 @@ export function usePlaybackLifecycle(explicitOwnerId?: string): string {
       refreshHardwareCapabilities();
       return () => {
         stopPlayback('idle', { ownerId });
+        void stopAllVoiceAndAudio(ownerId);
       };
     }, [ownerId])
   );
