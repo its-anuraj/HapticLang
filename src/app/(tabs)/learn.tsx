@@ -254,7 +254,7 @@ export default function LearnScreen() {
 
         {/* Difficulty Selector & Quiz Drills */}
         <SectionHeader title="Practice Quizzes & Drills" />
-        <View className="flex-row gap-sm" accessibilityRole="radiogroup">
+        <View className="flex-row items-stretch gap-sm" accessibilityRole="radiogroup">
           {(['beginner', 'intermediate', 'advanced'] as LearningDifficulty[]).map((diff) => {
             const active = selectedDiff === diff;
             return (
@@ -263,14 +263,18 @@ export default function LearnScreen() {
                 onPress={() => handleSelectDifficulty(diff)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: active }}
-                className={`flex-1 min-h-11 px-compact py-sm rounded-input border items-center justify-center ${
+                className={`flex-1 min-h-11 px-sm py-sm rounded-input border items-center justify-center ${
                   active
                     ? 'bg-primary border-primary'
                     : 'bg-pure-white border-border active:bg-pale-mint'
                 }`}
               >
                 <Text
-                  className={`font-label-bold text-label-md ${
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.78}
+                  style={{ flexShrink: 0, maxWidth: '100%' }}
+                  className={`font-label-bold text-label-sm text-center ${
                     active ? 'text-on-primary' : 'text-on-surface-variant'
                   }`}
                 >

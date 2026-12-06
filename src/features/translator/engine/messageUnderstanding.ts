@@ -266,7 +266,7 @@ function classifyByDomainAndContext(
       };
     }
     if (
-      ctx.certainty === 'uncertain' ||
+      (ctx.certainty === 'uncertain' && ctx.sentenceType !== 'question') ||
       ctx.tense === 'future' ||
       /\b(might|may|could|minute|mins|away|approaching|on the way|coming|eta)\b/.test(lower)
     ) {
@@ -335,8 +335,8 @@ function classifyByDomainAndContext(
     }
     if (
       ctx.tense === 'future' ||
-      ctx.certainty === 'uncertain' ||
-      /\b(out for delivery|on the way|approaching|soon|in \d+)\b/.test(lower)
+      (ctx.certainty === 'uncertain' && ctx.sentenceType !== 'question') ||
+      /\b(might|may|could|out for delivery|on the way|approaching|soon|in \d+)\b/.test(lower)
     ) {
       return {
         eventId: 'delivery_approaching',
@@ -399,7 +399,7 @@ function classifyByDomainAndContext(
         userIntent: 'Navigation Arrival Cue',
       };
     }
-    if (ctx.spatial.direction === 'left' || /\bturn left|keep left\b/.test(lower)) {
+    if (ctx.spatial.direction === 'left' || (!ctx.spatial.direction && /\bturn left|keep left\b/.test(lower))) {
       return {
         eventId: 'turn_left',
         score: 0.92,
@@ -408,7 +408,7 @@ function classifyByDomainAndContext(
         userIntent: 'Directional Instruction',
       };
     }
-    if (ctx.spatial.direction === 'right' || /\bturn right|keep right\b/.test(lower)) {
+    if (ctx.spatial.direction === 'right' || (!ctx.spatial.direction && /\bturn right|keep right\b/.test(lower))) {
       return {
         eventId: 'turn_right',
         score: 0.92,
@@ -446,7 +446,7 @@ function classifyByDomainAndContext(
 
   // 7. Health & Fitness
   if (
-    /\b(workout|exercise|fitness|gym|run|jog|water|hydrate|hydration|medication|medicine|pill|tablet|dose|rest|sleep|steps)\b/.test(
+    /\b(workouts?|exercise|fitness|gym|run|running|jog|water|hydrate|hydration|medications?|medicine|pills?|tablets?|doses?|rest|sleep|steps?)\b/.test(
       lower
     )
   ) {
@@ -555,7 +555,7 @@ function classifyByDomainAndContext(
         userIntent: 'Completion Notice',
       };
     }
-    if (/\b(wifi|wi-fi|network|internet)\b/.test(lower) && /\b(disconnect|lost|offline|down|no connection)\b/.test(lower)) {
+    if (/\b(wifi|wi-fi|network|internet)\b/.test(lower) && /\b(disconnected?|lost|offline|down|no connection)\b/.test(lower)) {
       return {
         eventId: 'network_disconnected',
         score: 0.91,
@@ -573,7 +573,7 @@ function classifyByDomainAndContext(
         userIntent: 'Error Notification',
       };
     }
-    if (/\bdisconnect|unpaired|lost connection\b/.test(lower)) {
+    if (/\b(disconnected?|unpaired|lost connection)\b/.test(lower)) {
       return {
         eventId: 'device_disconnected',
         score: 0.9,
@@ -582,7 +582,7 @@ function classifyByDomainAndContext(
         userIntent: 'Disconnection Alert',
       };
     }
-    if (/\bconnect|paired\b/.test(lower)) {
+    if (/\b(connected?|paired)\b/.test(lower)) {
       return {
         eventId: 'device_connected',
         score: 0.9,
