@@ -24,7 +24,6 @@ import { TalkBackGuideModal } from '@/features/accessibility/TalkBackGuideModal'
 import { useScreenReaderStatus } from '@/features/accessibility/useScreenReaderStatus';
 import { encodeSemanticMeaning } from '@/features/haptics/engine/encoder';
 import { playHapticPattern } from '@/features/haptics/playback/coordinator';
-import { LearningDifficulty } from '@/schemas/learning';
 import {
   getSupportedSpeechLanguages,
   getVoiceRecognitionAvailability,
@@ -65,7 +64,6 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
     quietHoursStartHour,
     quietHoursEndHour,
     emergencyOverrideQuietHours,
-    preferredDifficulty,
     soundFeedbackEnabled,
     speechFeedbackEnabled,
     autoSpeakImportant,
@@ -744,34 +742,6 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
               trackColor={{ false: Colors.border, true: Colors.sageGreen }}
               thumbColor={hapticPreviewEnabled ? Colors.primary : Colors.pureWhite}
             />
-          </View>
-        </View>
-
-        <View className="bg-pure-white border border-border rounded-md p-standard gap-sm">
-          <Text className="font-label-bold text-label-md text-on-surface">
-            Default Learning Difficulty
-          </Text>
-          <View className="flex-row gap-sm">
-            {(['beginner', 'intermediate', 'advanced'] as LearningDifficulty[]).map((diff) => {
-              const active = preferredDifficulty === diff;
-              return (
-                <Pressable
-                  key={diff}
-                  onPress={() => updatePreferences({ preferredDifficulty: diff })}
-                  className={`flex-1 min-h-11 rounded-input border items-center justify-center ${
-                    active ? 'bg-primary border-primary' : 'bg-surface border-border'
-                  }`}
-                >
-                  <Text
-                    className={`font-label-bold text-label-sm ${
-                      active ? 'text-on-primary' : 'text-on-surface-variant'
-                    }`}
-                  >
-                    {diff.charAt(0).toUpperCase() + diff.slice(1)}
-                  </Text>
-                </Pressable>
-              );
-            })}
           </View>
         </View>
 
