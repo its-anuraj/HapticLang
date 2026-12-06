@@ -294,16 +294,20 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        {/* Privacy & Safety Disclosure */}
-        <View className="bg-pale-mint border border-border rounded-md p-standard gap-minimal">
+        {/* Privacy Notice */}
+        <View className="bg-pale-mint border border-border rounded-md p-standard gap-sm">
           <Text className="font-label-bold text-label-md text-on-surface">
-            Privacy & Safety Notice
+            Your Privacy Matters
           </Text>
-          <Text className="font-body text-body-sm text-on-surface-variant">
-            HapticLang stores your custom patterns, favourites, and learning logs locally first.
-            Translation messages sent to AI are used solely to extract semantic meaning. HapticLang
-            is an assistive convenience layer and does not guarantee safety or replace critical
-            emergency alerts.
+          <Text className="font-body text-body-sm text-on-surface-variant leading-relaxed">
+            Your privacy is important to us. Your saved haptic patterns, favourites, history, and
+            learning activity are stored on your device, and can also sync to your account when you
+            sign in for cloud backup. When AI assistance is used online, your message text is
+            processed to understand its meaning and create relevant haptic feedback.
+          </Text>
+          <Text className="font-body text-body-sm text-on-surface-variant leading-relaxed">
+            HapticLang is designed to support accessible everyday communication, with your privacy
+            and control in mind.
           </Text>
         </View>
       </View>
