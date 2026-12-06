@@ -297,8 +297,8 @@ Vibro/
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/its-anuraj/HapticLang.git
-cd HapticLang
+git clone https://github.com/its-anuraj/Vibro.git
+cd Vibro
 ```
 
 ### 2. Install Dependencies
@@ -376,7 +376,7 @@ All variable names below are verified from [src/schemas/env.ts](src/schemas/env.
 
 ## Working Demonstration & Links
 
-- **GitHub Repository:** [github.com/its-anuraj/HapticLang](https://github.com/its-anuraj/HapticLang)
+- **GitHub Repository:** [github.com/its-anuraj/Vibro](https://github.com/its-anuraj/Vibro)
 - **Live Screenshots:** Included in [Application Screenshots & Demonstration](#application-screenshots--demonstration) (`docs/screenshots/`)
 - **Technical Specs:** [ARCHITECTURE.md](ARCHITECTURE.md), [HAPTIC_CODEBOOK.md](HAPTIC_CODEBOOK.md), [DATABASE.md](DATABASE.md), [API.md](API.md), [SETUP.md](SETUP.md), [TESTING.md](TESTING.md)
 - **Video Demo / Public App Store Listing:** *Not yet available.*
@@ -440,5 +440,5 @@ No `LICENSE` file is currently present in this repository. Until an open-source 
 
 ## Acknowledgements & Contact
 
-- **Repository & Issues:** [https://github.com/its-anuraj/HapticLang](https://github.com/its-anuraj/HapticLang)
+- **Repository & Issues:** [https://github.com/its-anuraj/Vibro](https://github.com/its-anuraj/Vibro)
 - Built with [Expo](https://expo.dev), [React Native](https://reactnative.dev), [NativeWind](https://www.nativewind.dev), [Supabase](https://supabase.com), [Clerk](https://clerk.com), and the [Google Gemini API](https://ai.google.dev).
