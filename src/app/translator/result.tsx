@@ -31,7 +31,8 @@ import { Colors } from '@/theme/tokens';
 export default function HapticResultScreen() {
   const playbackOwnerId = usePlaybackLifecycle('screen_translator_result');
   const router = useRouter();
-  const { generatedPattern, messageInput, aiResult } = useTranslatorStore();
+  const { generatedPattern, messageInput, aiResult, mappedOutcome, understanding } =
+    useTranslatorStore();
   const { loadPattern } = useEditorStore();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -170,27 +171,75 @@ export default function HapticResultScreen() {
             </View>
           </View>
 
-          <View className="flex-row gap-sm pt-sm border-t border-border">
-            <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
-              <Text className="font-label text-label-sm text-on-surface-variant">Direction</Text>
-              <Text className="font-label-bold text-label-lg text-on-surface">
-                {DIRECTION_LABELS[generatedPattern.semantic.direction]}
-              </Text>
-            </View>
-            <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
-              <Text className="font-label text-label-sm text-on-surface-variant">Distance</Text>
-              <Text className="font-label-bold text-label-lg text-on-surface">
-                {DISTANCE_LABELS[generatedPattern.semantic.distance]}
-              </Text>
-            </View>
-            <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
-              <Text className="font-label text-label-sm text-on-surface-variant">Urgency</Text>
-              <Text className="font-label-bold text-label-lg text-on-surface">
-                {URGENCY_LABELS[generatedPattern.semantic.urgency]}
-              </Text>
-            </View>
+          <View className="flex-row flex-wrap gap-sm pt-sm border-t border-border">
+            {mappedOutcome && mappedOutcome.semanticSummaryChips.length > 0 ? (
+              mappedOutcome.semanticSummaryChips.map((chip) => (
+                <View
+                  key={chip.label}
+                  className="flex-1 min-w-[44%] bg-pale-mint rounded-sm p-compact gap-minimal"
+                >
+                  <Text className="font-label text-label-sm text-on-surface-variant">
+                    {chip.label}
+                  </Text>
+                  <Text className="font-label-bold text-label-md text-on-surface" numberOfLines={1}>
+                    {chip.value}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <>
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-sm text-on-surface-variant">
+                    Direction
+                  </Text>
+                  <Text className="font-label-bold text-label-lg text-on-surface">
+                    {DIRECTION_LABELS[generatedPattern.semantic.direction]}
+                  </Text>
+                </View>
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-sm text-on-surface-variant">
+                    Distance
+                  </Text>
+                  <Text className="font-label-bold text-label-lg text-on-surface">
+                    {DISTANCE_LABELS[generatedPattern.semantic.distance]}
+                  </Text>
+                </View>
+                <View className="flex-1 bg-pale-mint rounded-sm p-compact gap-minimal">
+                  <Text className="font-label text-label-sm text-on-surface-variant">
+                    Urgency
+                  </Text>
+                  <Text className="font-label-bold text-label-lg text-on-surface">
+                    {URGENCY_LABELS[generatedPattern.semantic.urgency]}
+                  </Text>
+                </View>
+              </>
+            )}
           </View>
+
+          {understanding?.userIntent ? (
+            <View className="flex-row flex-wrap gap-sm">
+              <View className="px-sm py-minimal rounded-full bg-soft-sky">
+                <Text className="font-label text-label-xs text-on-soft-sky">
+                  Intent: {understanding.userIntent}
+                </Text>
+              </View>
+              <View className="px-sm py-minimal rounded-full bg-soft-mint">
+                <Text className="font-label text-label-xs text-on-soft-mint">
+                  Pattern Validated
+                </Text>
+              </View>
+            </View>
+          ) : null}
         </View>
+
+        {mappedOutcome?.hardwareLimitationNote ? (
+          <Toast
+            tone="info"
+            message={`${mappedOutcome.hardwareLimitationNote}${
+              mappedOutcome.alternativeSuggestion ? ` ${mappedOutcome.alternativeSuggestion}` : ''
+            }`}
+          />
+        ) : null}
 
         {/* Pulse Timeline Card */}
         <View className="bg-pure-white border border-border rounded-md p-section gap-standard">
