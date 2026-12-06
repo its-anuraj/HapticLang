@@ -154,14 +154,14 @@ export default function OnboardingPermissionsScreen() {
               </Text>
             </View>
             <Text className="font-body text-body-sm text-on-soft-sky">
-              HapticLang is a supplemental tactile communication channel. It does not replace
+              Vibro is a supplemental tactile communication channel. It does not replace
               emergency alerts, medical alarms, or primary safety systems, and physical feel
               varies by device motor.
             </Text>
           </View>
         </View>
 
-        <PrimaryButton label="Start Using HapticLang" icon="check" onPress={handleFinish} />
+        <PrimaryButton label="Start Using Vibro" icon="check" onPress={handleFinish} />
       </View>
     </ScreenContainer>
   );

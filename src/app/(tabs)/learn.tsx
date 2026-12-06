@@ -41,7 +41,7 @@ const DIFFICULTY_META: Record<
     label: 'Intermediate',
     title: 'Blind Single-Choice Quiz',
     summary:
-      'Feel an unknown tactile pattern with the answer hidden and identify which HapticLang signal played.',
+      'Feel an unknown tactile pattern with the answer hidden and identify which Vibro signal played.',
     questionCount: 6,
   },
   advanced: {

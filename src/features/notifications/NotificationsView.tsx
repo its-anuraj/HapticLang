@@ -234,7 +234,7 @@ export function NotificationsView({ showBack = true }: { showBack?: boolean }) {
                   {!status.supported
                     ? 'Live Android notification monitoring requires the Android dev client or APK build. Web, iOS, and Expo Go cannot host Android NotificationListenerService.'
                     : !status.permissionGranted
-                      ? 'Enable HapticLang under Android Notification Access settings to translate allowed notifications into vibration patterns locally.'
+                      ? 'Enable Vibro under Android Notification Access settings to translate allowed notifications into vibration patterns locally.'
                       : status.serviceConnected
                         ? 'Notifications from selected apps are classified privately on your device.'
                         : 'Android paused the listener binding. Tap Rebind Listener Service or toggle access off and on.'}
@@ -291,7 +291,7 @@ export function NotificationsView({ showBack = true }: { showBack?: boolean }) {
                   <Text className="font-body text-body-sm text-on-surface flex-1">
                     {status.batteryOptimizationIgnored
                       ? 'Unrestricted background battery is active so alerts remain reliable when the screen is off.'
-                      : 'Android battery optimization may delay background alerts. Exempt HapticLang in Battery Settings for reliability.'}
+                      : 'Android battery optimization may delay background alerts. Exempt Vibro in Battery Settings for reliability.'}
                   </Text>
                 </View>
               ) : null}
@@ -328,7 +328,7 @@ export function NotificationsView({ showBack = true }: { showBack?: boolean }) {
                 Background Vibrator Fallback
               </Text>
               <Text className="font-body text-body-sm text-on-surface-variant">
-                Play category tactile cues directly in Android when HapticLang is closed.
+                Play category tactile cues directly in Android when Vibro is closed.
               </Text>
             </View>
             <Switch

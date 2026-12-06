@@ -86,7 +86,7 @@ export const HAPTIC_CURRICULUM_LEVELS: CurriculumLevel[] = [
         title: 'Light Tap & Warm Confirmation Hold',
         summary: 'Learn how rising from a short tap into a calm hold signals success.',
         conceptExplanation:
-          'HapticLang builds meaning through duration contours, not just tap counts. Confirmation starts with one soft 110 ms tap, pauses briefly, then settles into a steady 360 ms hold.',
+          'Vibro builds meaning through duration contours, not just tap counts. Confirmation starts with one soft 110 ms tap, pauses briefly, then settles into a steady 360 ms hold.',
         feelingHint: 'Feels like a gentle checkmark: quick tick up, calm steady hold.',
         realWorldUseCase: 'Action completed, voice command accepted, or booking confirmed.',
         spokenScript:

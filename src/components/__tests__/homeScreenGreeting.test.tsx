@@ -103,7 +103,8 @@ describe('HomeScreen Header & Dynamic Local Greeting', () => {
 
     expect(queryByText('Ready')).toBeNull();
     expect(queryByText('Offline')).toBeNull();
-    expect(getByText('HapticLang')).toBeTruthy();
+    expect(queryByText('HapticLang')).toBeNull();
+    expect(getByText('Vibro')).toBeTruthy();
     expect(getByText('Good evening')).toBeTruthy();
 
     await fireEvent.press(getByLabelText('Profile and Settings'));

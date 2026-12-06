@@ -108,7 +108,7 @@ export default function ProfileScreen() {
             </View>
             <View className="flex-1">
               <Text className="font-headline text-headline-md text-on-surface">
-                {isSignedIn ? displayName || 'HapticLang Member' : 'Guest Mode'}
+                {isSignedIn ? displayName || 'Vibro Member' : 'Guest Mode'}
               </Text>
               <Text className="font-body text-body-sm text-on-surface-variant">
                 {isSignedIn
@@ -306,7 +306,7 @@ export default function ProfileScreen() {
             processed to understand its meaning and create relevant haptic feedback.
           </Text>
           <Text className="font-body text-body-sm text-on-surface-variant leading-relaxed">
-            HapticLang is designed to support accessible everyday communication, with your privacy
+            Vibro is designed to support accessible everyday communication, with your privacy
             and control in mind.
           </Text>
         </View>

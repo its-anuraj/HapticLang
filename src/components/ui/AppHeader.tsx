@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import { getAccessibleTheme } from '@/features/accessibility/profiles';
 import { usePreferencesStore } from '@/store/preferencesStore';
 
-export function HapticLangLogoMark({ size = 40 }: { size?: number }) {
+export function VibroLogoMark({ size = 40 }: { size?: number }) {
   return (
     <View
       className="rounded-sm bg-soft-mint border border-border flex-row items-center justify-center gap-[3px]"
@@ -20,6 +20,9 @@ export function HapticLangLogoMark({ size = 40 }: { size?: number }) {
     </View>
   );
 }
+
+/** @deprecated Prefer VibroLogoMark. Retained for backwards compatibility. */
+export const HapticLangLogoMark = VibroLogoMark;
 
 interface AppHeaderProps {
   title: string;
@@ -144,8 +147,8 @@ export function AppHeader({
       {showBrand ? (
         <View className="flex-row items-center justify-between gap-compact">
           <View className="flex-row items-center gap-compact">
-            <HapticLangLogoMark />
-            <Text className="font-headline text-headline-sm text-on-surface">HapticLang</Text>
+            <VibroLogoMark />
+            <Text className="font-headline text-headline-sm text-on-surface">Vibro</Text>
           </View>
           {rightSlot}
         </View>

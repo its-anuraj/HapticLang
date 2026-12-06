@@ -119,7 +119,7 @@ export function encodeSemanticMeaning(input: unknown): HapticPattern {
       name: 'Unsupported Meaning',
       category: 'Notifications',
       description:
-        'This message does not map to a supported HapticLang semantic code. Choose a supported Event Type to generate a pattern.',
+        'This message does not map to a supported Vibro semantic code. Choose a supported Event Type to generate a pattern.',
       pulseSequenceText: 'No vibration generated',
       semantic,
       segments: [],

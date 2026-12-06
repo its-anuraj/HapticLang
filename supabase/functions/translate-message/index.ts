@@ -50,7 +50,7 @@ function isRateLimited(key: string, maxRequests: number): boolean {
   return false;
 }
 
-const SYSTEM_PROMPT = `You are HapticLang's semantic interpreter.
+const SYSTEM_PROMPT = `You are Vibro's semantic interpreter.
 Your ONLY job is to extract structured meaning from a short user message so a separate deterministic engine can encode it into a vibration pattern.
 
 Rules:

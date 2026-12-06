@@ -23,7 +23,7 @@ const GUIDE_SECTIONS = [
   {
     icon: 'quiz' as const,
     title: 'Blind Quiz Integrity',
-    body: 'During blind recognition drills, HapticLang keeps the pattern name unspoken until after you submit an answer, then immediately announces the verdict and tactile breakdown.',
+    body: 'During blind recognition drills, Vibro keeps the pattern name unspoken until after you submit an answer, then immediately announces the verdict and tactile breakdown.',
   },
 ] as const;
 
@@ -85,7 +85,7 @@ export function TalkBackGuideModal({
               tone="mint"
               onPress={() =>
                 AccessibilityInfo.announceForAccessibility?.(
-                  'HapticLang accessibility announcement active. Turn Left feels like two crisp taps then one long pulse.'
+                  'Vibro accessibility announcement active. Turn Left feels like two crisp taps then one long pulse.'
                 )
               }
             />

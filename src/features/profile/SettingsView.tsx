@@ -113,7 +113,7 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
       await replayLastSpeech({ ownerId: 'screen_settings' });
     } else {
       await speakAccessible(
-        'HapticLang spoken accessibility feedback is working at your selected speech speed.',
+        'Vibro spoken accessibility feedback is working at your selected speech speed.',
         {
           id: 'settings_sample_tts',
           ownerId: 'screen_settings',
@@ -758,7 +758,7 @@ export function SettingsView({ showBack = true }: { showBack?: boolean }) {
               },
               {
                 label: 'Pattern Library',
-                sub: 'Browse all official HapticLang signals and meanings',
+                sub: 'Browse all official Vibro signals and meanings',
                 icon: 'grid-view' as const,
                 route: '/patterns',
               },

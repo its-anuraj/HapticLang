@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "HapticLang",
+    "name": "Vibro",
     "slug": "hapticlang",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -46,8 +46,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "HapticLang uses the microphone only when you tap a voice button to transcribe spoken messages or execute supported voice commands.",
-          "speechRecognitionPermission": "Allow speech recognition so HapticLang can convert spoken words into text without storing raw audio recordings."
+          "microphonePermission": "Vibro uses the microphone only when you tap a voice button to transcribe spoken messages or execute supported voice commands.",
+          "speechRecognitionPermission": "Allow speech recognition so Vibro can convert spoken words into text without storing raw audio recordings."
         }
       ]
     ],

@@ -20,7 +20,7 @@ import { HapticEnginePattern, PlaybackRequestOptions } from '@/types/haptics';
 const VOICE_CONFIDENCE_THRESHOLD = 0.55;
 
 export const ANDROID_AUDIO_INTERCEPTION_LIMITATION =
-  'Android does not permit NotificationListenerService to capture third-party navigation TTS audio. HapticLang instead provides opt-in push-to-talk navigation voice commands processed deterministically on-device.';
+  'Android does not permit NotificationListenerService to capture third-party navigation TTS audio. Vibro instead provides opt-in push-to-talk navigation voice commands processed deterministically on-device.';
 
 interface SpeechRecognitionNativeShape {
   start(options: ExpoSpeechRecognitionOptions): void;

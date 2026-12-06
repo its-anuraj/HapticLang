@@ -66,7 +66,7 @@ describe('Profile & Settings Privacy Notice', () => {
     expect(getByText(/When AI assistance is used online, your message text is processed/)).toBeTruthy();
     expect(
       getByText(
-        /HapticLang is designed to support accessible everyday communication, with your privacy and control in mind\./
+        /Vibro is designed to support accessible everyday communication, with your privacy and control in mind\./
       )
     ).toBeTruthy();
 

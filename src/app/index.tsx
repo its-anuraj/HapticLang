@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { HapticLangLogoMark } from '@/components/ui/AppHeader';
+import { VibroLogoMark } from '@/components/ui/AppHeader';
 import { usePreferencesStore } from '@/store/preferencesStore';
 import { Colors } from '@/theme/tokens';
 
@@ -24,9 +24,9 @@ export default function SplashGateScreen() {
 
   return (
     <View className="flex-1 bg-surface items-center justify-center px-lg gap-lg">
-      <HapticLangLogoMark size={72} />
+      <VibroLogoMark size={72} />
       <View className="items-center gap-sm">
-        <Text className="font-display text-display-lg-mobile text-on-surface">HapticLang</Text>
+        <Text className="font-display text-display-lg-mobile text-on-surface">Vibro</Text>
         <Text className="font-body text-body-md text-on-surface-variant text-center">
           Feel Information. Understand Without Looking.
         </Text>

@@ -115,7 +115,7 @@ export const DISTANCE_LABELS: Record<Distance, string> = {
 
 export const CODEBOOK_V1_META = {
   version: CODEBOOK_VERSION,
-  name: 'HapticLang Composable Grammar v1.0',
+  name: 'Vibro Composable Grammar v1.0',
   description:
     'Deterministic 4-slot tactile vocabulary encoding Urgency, Event, Direction, and Distance with disjoint pulse timings.',
 } as const;

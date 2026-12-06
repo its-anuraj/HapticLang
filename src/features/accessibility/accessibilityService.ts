@@ -63,7 +63,7 @@ export function buildInclusiveCapabilityReport(params: {
     );
   } else if (!amplitudeReady) {
     notes.push(
-      'This device vibration motor does not support fine amplitude control; HapticLang automatically expresses urgency via timing rhythm.'
+      'This device vibration motor does not support fine amplitude control; Vibro automatically expresses urgency via timing rhythm.'
     );
   }
 

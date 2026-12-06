@@ -106,7 +106,7 @@ export default function SignInScreen() {
           <View className="bg-pure-white border border-border rounded-md p-section gap-compact">
             <Toast
               tone="info"
-              message="Account sign-in isn't enabled in this version yet. You can continue using all core HapticLang features offline in Guest Mode."
+              message="Account sign-in isn't enabled in this version yet. You can continue using all core Vibro features offline in Guest Mode."
             />
             <SecondaryButton
               label="Continue as Guest"

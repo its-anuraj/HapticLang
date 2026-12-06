@@ -7,7 +7,7 @@ import { PulseTimeline } from '@/features/haptics/components/PulseTimeline';
 import { PatternCard } from '@/features/haptics/components/PatternCard';
 import { OFFICIAL_PATTERNS } from '@/constants/patterns';
 
-describe('HapticLang UI Components', () => {
+describe('Vibro UI Components', () => {
   it('renders PrimaryButton and invokes onPress', async () => {
     const onPress = jest.fn();
     const { getByText } = await render(

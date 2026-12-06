@@ -202,7 +202,7 @@ export default function CustomPatternEditorScreen() {
           </View>
 
           <Text className="font-body text-body-sm text-on-surface-variant">
-            Custom patterns stay separate from built-in HapticLang signals.
+            Custom patterns stay separate from built-in Vibro signals.
           </Text>
         </View>
 
